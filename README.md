@@ -1,4 +1,4 @@
-# Mimi — Android
+# Mimi (Self-Improvement) – Android
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)
@@ -7,7 +7,7 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
 **Mimi** is a personal life-organiser made of two apps I designed and built: this **Android app** and a
-[Windows desktop companion](https://github.com/REralph/mimi-desktop) that syncs with it over home Wi-Fi.
+[Windows desktop companion](https://github.com/REralph/mimi-self-improvement-desktop) that syncs with it over home Wi-Fi.
 
 On the phone, Mimi keeps:
 
@@ -22,11 +22,11 @@ On the phone, Mimi keeps:
 
 ## Try it (Android 7.0 or newer)
 
-1. On the phone, download `Mimi-android-1.1.apk` from the [latest release](https://github.com/REralph/mimi-android-app/releases/latest).
+1. On the phone, download `Mimi-android-1.1.apk` from the [latest release](https://github.com/REralph/mimi-self-improvement-android/releases/latest).
 2. Open it, and allow your browser or files app to install apps when Android asks.
 
 It is a development build rather than a Play Store release, so Android or Play Protect may warn before
-installing. Mimi starts with no data; the [desktop app](https://github.com/REralph/mimi-desktop) can pair with
+installing. Mimi starts with no data; the [desktop app](https://github.com/REralph/mimi-self-improvement-desktop) can pair with
 it over home Wi-Fi.
 
 ## Highlights
