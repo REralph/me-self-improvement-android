@@ -4,6 +4,9 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 const val LIFE_YEARS = 80
+
+/** The page shows the first [SHORT_LIFE_YEARS] years until its button asks for all [LIFE_YEARS] (2026-12-13: "up to 40 years old, and then maybe I can press another button to extend it to 80"). */
+const val SHORT_LIFE_YEARS = 40
 const val MONTHS_PER_YEAR = 12
 const val LIFE_MONTHS = LIFE_YEARS * MONTHS_PER_YEAR
 
@@ -107,12 +110,12 @@ fun lifeAgeText(years: Int, months: Int): String =
     "$years ${if (years == 1) "year" else "years"} and $months ${if (months == 1) "month" else "months"}"
 
 /**
- * Row height (dp) that makes all [LIFE_YEARS] rows fit exactly in [availableHeightDp], so on a normal
- * phone the whole life is visible at once with no scrolling. Never below [minRowDp]: on a screen too
+ * Row height (dp) that makes all [years] rows on show fit exactly in [availableHeightDp], so on a normal
+ * phone they are all visible at once with no scrolling. Never below [minRowDp]: on a screen too
  * short for that, the rows stop shrinking and the grid scrolls instead.
  */
-fun lifeRowHeightDp(availableHeightDp: Float, minRowDp: Float = 9f): Float =
-    (availableHeightDp / LIFE_YEARS).coerceAtLeast(minRowDp)
+fun lifeRowHeightDp(availableHeightDp: Float, minRowDp: Float = 9f, years: Int = LIFE_YEARS): Float =
+    (availableHeightDp / years).coerceAtLeast(minRowDp)
 
 /**
  * Which month column (0 until [MONTHS_PER_YEAR]) a press at [x] falls on within a row whose full

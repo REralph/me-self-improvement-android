@@ -24,6 +24,9 @@ import com.example.a2.ui.theme.NeonGreen
 import com.example.a2.vitality.BAD_HABIT_DAMAGE
 import com.example.a2.vitality.GOOD_HABIT_POINTS
 import com.example.a2.vitality.MAX_HABIT_POINTS
+import com.example.a2.vitality.ROTATION_CYCLE
+import com.example.a2.vitality.RotationKind
+import com.example.a2.vitality.limitOf
 
 /** One habit in the window that gives habits their points: its id, emoji and name, and what it is worth now (negative for a bad habit, positive for a good one, 0 when it isn't scored). */
 data class HabitChoice(val id: Long, val emoji: String, val name: String, val points: Int)
@@ -41,6 +44,9 @@ internal fun VitalityHabitsDialog(
     // How the card opens (one row, a summary or everything) and the way to change it; null = the dialog only has the habits.
     level: VitalityLevel? = null,
     onLevel: (VitalityLevel) -> Unit = {},
+    // The rotation's limits (days of its month for each kind) and the way to change one; null = the dialog has none.
+    rotationLimits: Map<String, Int> = emptyMap(),
+    onRotationLimit: ((RotationKind, Int) -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onClose,
@@ -67,13 +73,13 @@ internal fun VitalityHabitsDialog(
                     Text("What is each habit worth?", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
                 }
                 Text(
-                    "Give each habit points: a bad habit costs that many off the day it is logged (−$BAD_HABIT_DAMAGE is usual); a good one earns them (+$GOOD_HABIT_POINTS is usual for the gym, a run and the like). 0 means it isn't scored. Do the same thing again within a week and it counts for more. Until you choose, Mimi guesses from what breaks your streak and from the habit's name.",
+                    "Give each habit points: a bad habit costs that many off the day it is logged (−$BAD_HABIT_DAMAGE is usual); a good one earns them (+$GOOD_HABIT_POINTS is usual for the gym, a run and the like). 0 means it isn't scored. Do the same thing again within a week and it counts for more. Until you choose, ME guesses from what breaks your streak and from the habit's name.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (habits.isEmpty()) Text("There are no habits yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 habits.forEachIndexed { index, habit ->
                     Row(modifier = Modifier.fillMaxWidth().then(ref("0.33.5.${index + 1}")), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${habit.emoji}  ${habit.name}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(habit.emoji, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         PointsStep("−", enabled = habit.points > -MAX_HABIT_POINTS, modifier = ref("0.33.5.${index + 1}.1")) { onPoints(habit.id, habit.points - 1) }
                         Text(
                             if (habit.points > 0) "+${habit.points}" else if (habit.points < 0) "−${-habit.points}" else "0",
@@ -84,6 +90,19 @@ internal fun VitalityHabitsDialog(
                             textAlign = TextAlign.Center,
                         )
                         PointsStep("+", enabled = habit.points < MAX_HABIT_POINTS, modifier = ref("0.33.5.${index + 1}.2")) { onPoints(habit.id, habit.points + 1) }
+                    }
+                }
+                val kinds = if (onRotationLimit == null) emptyList() else ROTATION_CYCLE.filter { !it.isRest }.distinctBy { it.id }
+                if (kinds.isNotEmpty()) {
+                    Text("Rotation limits, in days of its month", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+                    kinds.forEachIndexed { index, kind ->
+                        val limit = limitOf(kind, rotationLimits)
+                        Row(modifier = Modifier.fillMaxWidth().then(ref("0.33.5.${101 + index}")), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(kind.emoji, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            PointsStep("−", enabled = limit > 0, modifier = ref("0.33.5.${101 + index}.1")) { onRotationLimit?.invoke(kind, limit - 1) }
+                            Text("$limit", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
+                            PointsStep("+", enabled = limit < 31, modifier = ref("0.33.5.${101 + index}.2")) { onRotationLimit?.invoke(kind, limit + 1) }
+                        }
                     }
                 }
             }

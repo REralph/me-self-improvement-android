@@ -4,16 +4,9 @@ import androidx.compose.ui.graphics.Color
 import com.example.a2.data.CalendarInformationSettings
 import com.example.a2.ui.calendar.DayEmoji
 import com.example.a2.ui.calendar.cellEmojiLine
-import com.example.a2.ui.calendar.journalDayLabel
 import com.example.a2.ui.calendar.skinDayLabel
-import com.example.a2.ui.calendar.whiteTodayFrame
 import com.example.a2.ui.theme.HABIT_NEON_MAX
 import com.example.a2.ui.theme.TODAY_REST_SCALE
-import com.example.a2.ui.theme.TODAY_WHITE_CORE_DP
-import com.example.a2.ui.theme.TODAY_WHITE_GLOW_BRIGHTNESS
-import com.example.a2.ui.theme.TODAY_WHITE_GLOW_LAYERS
-import com.example.a2.ui.theme.TODAY_WHITE_TUBE_ALPHA
-import com.example.a2.ui.theme.TODAY_WHITE_TUBE_DP
 import com.example.a2.ui.theme.habitLineStops
 import com.example.a2.ui.vitality.BrowStyle
 import com.example.a2.ui.vitality.EyeStyle
@@ -21,7 +14,6 @@ import com.example.a2.ui.vitality.MouthStyle
 import com.example.a2.ui.vitality.faceFor
 import com.example.a2.ui.vitality.moreWord
 import com.example.a2.ui.vitality.steps
-import com.example.a2.ui.vitality.weekLine
 import com.example.a2.vitality.BAD_HABIT_DAMAGE
 import com.example.a2.vitality.GOOD_HABIT_POINTS
 import com.example.a2.vitality.HabitFacts
@@ -130,12 +122,6 @@ class HabitDefaultsTest {
         assertEquals(VitalityLevel.ONE_ROW, VitalityState(collapsed = true).openLevel())
     }
 
-    @Test fun theWeekLineSaysWhatWasAddedAndWhatWasLostAndLeavesOutNothing() {
-        assertEquals("This week: +45 earned on top · −38 from bad habits", weekLine(45, 38))
-        assertEquals("This week: +45 earned on top", weekLine(45, 0))
-        assertEquals("This week: −38 from bad habits", weekLine(0, 38))
-    }
-
     @Test fun theHelpWindowShowsTheRealFigures() {
         assertEquals("+10 → +20 → +30", steps(10))
         assertEquals("−15 → −30 → −45 → −60", steps(-15))
@@ -156,32 +142,25 @@ class HabitDefaultsTest {
         assertEquals(HABIT_NEON_MAX * 2, habitLineStops(List(9) { a }).size, "at most six are laid out")
     }
 
-    @Test fun todaysFrameIsWhiteWhenTheDayHasAHabitColourAndRedWhenItHasNone() {
-        assertTrue(whiteTodayFrame(isToday = true, habitColors = listOf(Color.Green)))
-        assertFalse(whiteTodayFrame(isToday = true, habitColors = emptyList()))
-        assertFalse(whiteTodayFrame(isToday = false, habitColors = listOf(Color.Green)))
+    @Test fun theDayJustLeftIsNamedFromMidnightToSixOnly() {
+        // 2026-12-07: "it's already gone to the 8th, but I was just in the 7th and I'm still awake" — a fainter white light (it was a frame until 12-09) stays on the 7th until 6 a.m.
+        fun at(day: Int, hour: Int, minute: Int = 0) = java.time.LocalDateTime.of(2026, 12, day, hour, minute)
+        val seventh = java.time.LocalDate.of(2026, 12, 7)
+        assertEquals(seventh, com.example.a2.data.lastNightOf(at(8, 0)), "from the stroke of midnight")
+        assertEquals(seventh, com.example.a2.data.lastNightOf(at(8, 5, 59)))
+        assertEquals(null, com.example.a2.data.lastNightOf(at(8, 6)), "gone at six")
+        assertEquals(null, com.example.a2.data.lastNightOf(at(7, 23, 59)), "and not before midnight")
+        assertTrue(com.example.a2.data.LAST_NIGHT_STRENGTH < com.example.a2.ui.theme.TODAY_LIGHT, "slightly faded: even at the right-hand edge of its box, where it is strongest, it is fainter than today's light")
     }
 
-    @Test fun todaysWhiteLineIsThinAndItsGlowIsGentle() {
-        // 2026-11-28: "a more thinner [white neon] going around the edge of the border" — it was 4.5 dp thick (1.5 times the red 3 dp tube) with a wide glow.
-        assertTrue(TODAY_WHITE_TUBE_DP in 1.2f..2.4f, "a thin line, about 1.8 dp: $TODAY_WHITE_TUBE_DP")
-        assertTrue(TODAY_WHITE_TUBE_DP < 3f, "thinner than the red frame's 3 dp tube")
-        assertTrue(TODAY_WHITE_CORE_DP < TODAY_WHITE_TUBE_DP && TODAY_WHITE_CORE_DP > 0f, "with a hotter, thinner core")
-        // The glow is built from faint strokes, widest and faintest first, and all of them together are well under the line itself at the edge.
-        assertEquals(TODAY_WHITE_GLOW_LAYERS.sortedByDescending { it.first }, TODAY_WHITE_GLOW_LAYERS, "widest first")
-        assertEquals(TODAY_WHITE_GLOW_LAYERS.sortedBy { it.second }, TODAY_WHITE_GLOW_LAYERS, "and faintest first")
-        val atTheEdge = 1f - TODAY_WHITE_GLOW_LAYERS.fold(1f) { left, (_, strength) -> left * (1f - strength * TODAY_WHITE_GLOW_BRIGHTNESS) }
-        assertTrue(atTheEdge in 0.15f..0.45f, "a soft glow at the edge, not a halo: $atTheEdge")
-        assertTrue(TODAY_WHITE_GLOW_LAYERS.maxOf { it.first } <= 12f, "that reaches only a few dp either side of the edge")
-    }
-
-    @Test fun todaysWhiteLineIsDimmerAndTodayIsAlwaysABitBigger() {
-        // 2026-11-28: "the white light brightness down, slightly a bit less" and "it should already be slightly bigger".
-        assertTrue(TODAY_WHITE_TUBE_ALPHA <= 0.7f, "the line is about a third less bright than its 0.95: $TODAY_WHITE_TUBE_ALPHA")
-        assertTrue(TODAY_WHITE_GLOW_BRIGHTNESS <= 0.7f, "and so is its glow: $TODAY_WHITE_GLOW_BRIGHTNESS")
+    @Test fun todayHasThePressedDaysWhiteLightAllTheTimeAndNoLineAndIsABitBigger() {
+        // 2026-12-09: "remove the white box around the current date ... a permanent white glow, like when you click on different dates". And since 11-28: "it should already be slightly bigger".
         assertTrue(TODAY_REST_SCALE in 1.02f..1.08f, "today's cell is a little bigger than the others all the time: $TODAY_REST_SCALE")
         val cell = File("src/main/java/com/example/a2/ui/calendar/MonthCalendarDesign.kt").readText()
         assertTrue(".todayRestSize(isToday)" in cell, "and the cell asks for it")
+        assertTrue("val lit = light > 0.001f" in cell && ".selectedDay(lit," in cell, "a day with the light (today always, and fainter the day just left) is lit the way a pressed day is")
+        assertTrue("todayWhiteTube" !in cell && "todayWhiteGlow" !in cell, "with no white line round it")
+        assertTrue(".dayOffGlow(8.dp, enabled = dayOffMarker)" in cell, "and the 👾's day has its purple light, today included")
     }
 
     @Test fun aCellShowsTwoEmojiOrTheFirstAndHowManyMore() {
@@ -189,14 +168,12 @@ class HabitDefaultsTest {
         assertEquals(listOf("🧴", "+2"), cellEmojiLine(listOf(DayEmoji("🧴", false), DayEmoji("💧", true), DayEmoji("✂️", false))))
     }
 
-    @Test fun theSectionsNameTheirDay() {
+    @Test fun anEveningOfTheSkinCareIsNamedByItsDay() {
         val today = LocalDate.of(2026, 11, 27)
-        assertEquals("TODAY", journalDayLabel(today, today))
-        assertEquals("Sat 28 Nov", journalDayLabel(today.plusDays(1), today))
-        assertEquals("Today · 27 Nov", skinDayLabel(today, today))
-        assertEquals("Yesterday · 26 Nov", skinDayLabel(today.minusDays(1), today))
-        assertEquals("Tomorrow · 28 Nov", skinDayLabel(today.plusDays(1), today))
-        assertEquals("Mon 30 Nov", skinDayLabel(today.plusDays(3), today))
+        // The sections no longer say their day (2026-12-09: the date header above them does, see DayLightTest); the menu that changes an evening still names it.
+        assertEquals("Fri 27 Nov", skinDayLabel(today))
+        assertEquals("Thu 26 Nov", skinDayLabel(today.minusDays(1)))
+        assertEquals("Mon 30 Nov", skinDayLabel(today.plusDays(3)))
     }
 
     @Test fun theJournalAndTheSupplementsStartClosed() {

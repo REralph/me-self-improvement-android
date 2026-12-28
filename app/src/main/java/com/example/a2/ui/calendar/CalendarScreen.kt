@@ -1,36 +1,23 @@
 package com.example.a2.ui.calendar
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,19 +33,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import com.example.a2.data.CalendarEvent
 import com.example.a2.data.CustomHabit
@@ -67,9 +48,13 @@ import com.example.a2.data.WorkSchedule
 import com.example.a2.ui.insights.AiInsightsViewModel
 import com.example.a2.ui.insights.EditPromptDialog
 import com.example.a2.ui.menu.AppMenuDrawerContent
+import com.example.a2.ui.menu.MENU_PANEL_SHARE
+import com.example.a2.ui.menu.SidePanel
 import com.example.a2.ui.vitality.LocalVitalityRef
+import com.example.a2.ui.theme.DayLightState
 import com.example.a2.ui.theme.DevId
 import com.example.a2.ui.theme.NeonDivider
+import com.example.a2.ui.theme.lightDayOf
 import com.example.a2.ui.theme.refId
 import com.example.a2.link.DesktopLinkHost
 import com.example.a2.link.linkConnected
@@ -77,17 +62,12 @@ import com.example.a2.vitality.CellPoints
 import com.example.a2.vitality.cellPoints
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.example.a2.data.countdownBreakdown
+import com.example.a2.data.LAST_NIGHT_STRENGTH
 import com.example.a2.data.countdownTarget
-import com.example.a2.data.CountdownKind
-import com.example.a2.data.dayOffChipText
-
-private enum class CalendarView { MONTH, ANNUAL_TABLE, LIFE_IN_MONTHS }
-
+import com.example.a2.data.lastNightOf
+import com.example.a2.data.pickHasPassed
 
 private sealed class EventDialogTarget {
     data object Hidden : EventDialogTarget()
@@ -105,7 +85,6 @@ private sealed class TaskDialogTarget {
 fun CalendarScreen(
     viewModel: CalendarViewModel = viewModel(),
     openLogHabitSignal: Int = 0,
-    onFullScreenChange: (Boolean) -> Unit = {},
     onNavigateToManageHabits: () -> Unit = {},
     onNavigateToSettings: () -> Unit = {},
     onNavigateToGym: () -> Unit = {},
@@ -114,7 +93,7 @@ fun CalendarScreen(
 ) {
     val displayedMonth by viewModel.displayedMonth.collectAsState()
     val today by viewModel.today.collectAsState()
-    // The day the Supplements and the Skin care are on (2026-11-28): it begins at 03:00, so from midnight to 03:00 they are still on the evening of the day before.
+    // The day the Supplements and the Skin care are on (2026-11-28): it begins at midnight since 2026-12-21 (it was 03:00 before, so a late night stayed on the evening before).
     val careToday by viewModel.careToday.collectAsState()
     val selectedDate by viewModel.selectedDate.collectAsState()
     val habitsInView by viewModel.habitsInView.collectAsState()
@@ -146,22 +125,36 @@ fun CalendarScreen(
         }
     }
     val phoneConnected = linkConnected(linkState.running, linkState.lastSync?.atMillis, linkNowMillis)
+    // The day just left, from midnight to 6 a.m. (2026-12-07): its cell keeps a fainter white light while it still feels like today. Looked at with the same 10-second tick.
+    val lastNight = remember(linkNowMillis, today) { lastNightOf(java.time.LocalDateTime.now()) }
 
     // The 👾 section drops down under the top row (and its calendar and time box under that): kept while the phone is turned or the app is put away for a moment.
     var dayOffOpen by rememberSaveable { mutableStateOf(false) }
     var dayOffPickerOpen by rememberSaveable { mutableStateOf(false) }
-    // The 👾 countdown (2026-11-29): the day it goes to gets the 👾 on the month grid, and the time left is on the chip on the Habits section. The state is the page's own (the same ViewModel the section uses).
+    // The 👾 countdown (2026-11-29): the day it goes to gets the 👾 on the month grid. The state is the page's own (the same ViewModel the section uses).
     val dayOffViewModel: DayOffCountdownViewModel = viewModel()
     val dayOffSettings by dayOffViewModel.settings.collectAsState()
     val dayOffSchedule by dayOffViewModel.schedule.collectAsState()
-    var calendarView by remember { mutableStateOf(CalendarView.MONTH) }
-    // What the 👾 counts to now (looked at again every 10 seconds, like the phone link above): the moment, the day, and the time left in the chip's words.
+    // What the 👾 counts to now (looked at again every 10 seconds, like the phone link above): the moment and the day.
     val dayOffNow = remember(linkNowMillis) { java.time.ZonedDateTime.now() }
+    // A date picked for the countdown whose moment has gone by is let go (2026-12-02): back to the next days off by itself, as on the desktop — so the section never sits at "That time has passed", with no hours and minutes.
+    LaunchedEffect(dayOffSettings, dayOffNow) { if (pickHasPassed(dayOffSettings, dayOffNow)) dayOffViewModel.useAutomatic() }
     val dayOffMoment = remember(dayOffSettings, dayOffSchedule, dayOffNow) { countdownTarget(dayOffSettings, dayOffSchedule, dayOffNow) }
-    // A date that has already gone has neither the green ring nor the 👾 (2026-12-01: the ring stayed round the 30th long after it).
+    // A date that has already gone has neither the 👾 nor its light (2026-12-01: the ring of that time stayed round the 30th long after it).
     val dayOffTarget: LocalDate? = if (dayOffOpen) dayOffMoment.moment.toLocalDate().takeUnless { it.isBefore(today) } else null
-    val dayOffChipLabel = dayOffChipText(countdownBreakdown(dayOffNow, dayOffMoment.moment), picked = dayOffMoment.kind == CountdownKind.PICKED_DATE)
     var flashToday by remember { mutableStateOf(false) }
+    // The white light of the month grid (ui/theme/DayLight.kt): on today while today is picked; pick another day and it flies to that day, which lights up with a white neon glow, while today keeps a little less of its own.
+    // The day selected by itself (the care day) is no pick: the light stays on today (2026-12-21), so it is never brighter on the day just left, even if the care day lags (it did until 03:00 stopped being its start). A new day starts a new light, at rest.
+    val lightDay = lightDayOf(selectedDate, today, careToday)
+    val light = remember(today) { DayLightState() }
+    var lightOn by remember(today) { mutableStateOf(lightDay) }
+    LaunchedEffect(lightDay) {
+        val from = lightOn
+        lightOn = lightDay
+        light.run(from, lightDay)
+    }
+    // Going to today brings its week into view as well as its month (MonthScroll.kt).
+    var reveal by remember { mutableStateOf(DayReveal(careToday, 0)) }
     // The month grid scrolls (2026-11-28), a finger moving it smoothly through the months. Scrolling it by hand just changes the month named above it; the arrows, Today and the other things that name a month
     // ask it to scroll to that month's first week ([jump]). Today also has today's cell flash once the grid has got there.
     var jump by remember { mutableStateOf(MonthJump(displayedMonth, 0)) }
@@ -178,9 +171,10 @@ fun CalendarScreen(
     var taskDialogTarget by remember { mutableStateOf<TaskDialogTarget>(TaskDialogTarget.Hidden) }
     // The pencil of the To do box: which repeating things keep reminding, and from how many days.
     var remindersOpen by remember { mutableStateOf(false) }
-    // The repeating things as emoji buttons for the To do box's bottom row (what the Journal used to show as its "Repeating" part).
-    val choreViews = remember(today, selectedDate, recurringItems, upcomingHistoryEntries, extras) { choreViewsFor(today, selectedDate, recurringItems, upcomingHistoryEntries, extras) }
     val coroutineScope = rememberCoroutineScope()
+    // The part under the month (CalendarSquish.kt): its own scroll, and which of its two pages is showing (the sections, or Vitality to the side).
+    val mainScrollState = rememberScrollState()
+    val pager = rememberPagerState(pageCount = { 2 })
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
@@ -189,24 +183,21 @@ fun CalendarScreen(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
 
-    LaunchedEffect(calendarView) {
-        onFullScreenChange(calendarView != CalendarView.MONTH)
-    }
-
-    // The daily notification's "+" quick-add action landed here (see MainActivity/AppRoot) — jump straight to today in the Journal, open, so a habit can be logged at once
-    // (it used to open the Log Habit panel; the Journal drop-down has taken that panel's place).
+    // The daily notification's "+" quick-add action landed here (see MainActivity/AppRoot) — jump straight to today with the Record open, so a habit can be recorded at once
+    // (it used to open the Log Habit panel; the Record has taken that panel's place).
     LaunchedEffect(openLogHabitSignal) {
         if (openLogHabitSignal > 0) {
             viewModel.selectDate(careToday)
             requestMonth(YearMonth.from(today))
             if (!informationSettings.journalExpanded) viewModel.toggleJournalExpanded()
+            pager.scrollToPage(0) // the Record is on the first page
         }
     }
 
     // The grid goes to the day the 👾 counts to when it changes (Automatic, a date picked in the section, the section opening), so it is plain where it is. The first look (the page coming back with the
     // section already down, after the phone was turned) leaves the grid on the month it was on, like the desktop's.
     var dayOffSeen by remember { mutableStateOf(false) }
-    // The 👾 flies from its chip to the day (DayOffFlight.kt) each time the day changes after that first look; closing the section calls it back.
+    // The 👾 flies from its button in the top row to the day (DayOffFlight.kt) each time the day changes after that first look; closing the section calls it back.
     val dayOffFlight = remember { DayOffFlightState() }
     LaunchedEffect(dayOffTarget) {
         if (dayOffSeen) dayOffTarget?.let { requestMonth(YearMonth.from(it)) }
@@ -221,128 +212,155 @@ fun CalendarScreen(
         }
     }
 
-    // The flow is a chain, one tap deeper each time: Main Calendar → (tap the month/year) Month
-    // Overview → (tap anywhere) Life in Months. Tapping anywhere on Life in Months EXITS straight
-    // back to the Main Calendar (not to Month Overview). The system back gesture retraces the chain
-    // one step at a time: Life in Months → Month Overview → Main Calendar.
-    androidx.activity.compose.BackHandler(enabled = calendarView != CalendarView.MONTH) {
-        calendarView = if (calendarView == CalendarView.LIFE_IN_MONTHS) CalendarView.ANNUAL_TABLE else CalendarView.MONTH
-    }
-
-    // The page and, over it, the 👾 on its way from the chip to the day (nothing in the overlay takes a touch).
+    // The page and, over it, the 👾 on its way from the top row to the day (nothing in the overlay takes a touch).
     CompositionLocalProvider(LocalDayOffFlight provides dayOffFlight) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (calendarView == CalendarView.ANNUAL_TABLE) {
-                AnnualTableScreen(viewModel = viewModel, onTap = { calendarView = CalendarView.LIFE_IN_MONTHS })
-            } else if (calendarView == CalendarView.LIFE_IN_MONTHS) {
-                LifeInMonthsScreen(onBack = { calendarView = CalendarView.MONTH })
-            } else {
-                val mainScrollState = rememberScrollState()
-                // The menu opens with its ☰ button only: a sideways swipe no longer pulls it out (2026-11-26) — a finger on the month grid scrolls the weeks (up or down) instead.
-                ModalNavigationDrawer(
-                    drawerState = drawerState,
-                    gesturesEnabled = false,
-                    drawerContent = {
-                        AppMenuDrawerContent(
-                            onEditPrompt = { showEditPromptDialog = true },
-                            onCopyPromptWithData = {
-                                clipboardManager.setText(AnnotatedString(aiInsightsViewModel.promptWithData()))
-                                Toast.makeText(context, "Prompt with data copied to clipboard", Toast.LENGTH_SHORT).show()
-                            },
-                            onCopyData = {
-                                clipboardManager.setText(AnnotatedString(aiInsightsViewModel.dataOnly()))
-                                Toast.makeText(context, "Data copied to clipboard", Toast.LENGTH_SHORT).show()
-                            },
-                            onManageHabits = {
-                                coroutineScope.launch { drawerState.close() }
-                                onNavigateToManageHabits()
-                            },
-                            onSettings = {
-                                coroutineScope.launch { drawerState.close() }
-                                onNavigateToSettings()
-                            },
-                            onGym = {
-                                coroutineScope.launch { drawerState.close() }
-                                onNavigateToGym()
-                            },
-                            onDesktopLink = {
-                                coroutineScope.launch { drawerState.close() }
-                                onNavigateToDesktopLink()
-                            },
-                        )
-                    },
-                ) {
-                    // contentWindowInsets = 0: the outer Scaffold in Navigation.kt already applies the
-                    // status-bar/safe-area inset via innerPadding, so applying it again here would double it.
-                    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
-                        Column(
-                            modifier = Modifier
-                                .padding(padding)
-                                .fillMaxSize()
-                                .verticalScroll(mainScrollState),
-                        ) {
-                            DevId("0.1", "Main Calendar")
-                            // The one top row: menu, previous, the month and year with the month's number after it, next — and, beside the next arrow, the jelly phone (glowing while the phone is connected to the PC; it opens
-                            // the Desktop link page) and the 👾, which drops the days-off section (0.28) down under this row, pushing the month below it down.
-                            CalendarHeader(
-                                displayedMonth = displayedMonth,
-                                today = today,
-                                isCurrentMonth = displayedMonth == YearMonth.from(today),
-                                phoneConnected = phoneConnected,
-                                onPhoneLink = onNavigateToDesktopLink,
-                                onMenuClick = { coroutineScope.launch { drawerState.open() } },
-                                // The arrows scroll the grid to the first week of the month before or after the one in view.
-                                onPrevious = { requestMonth(displayedMonth.minusMonths(1)) },
-                                onNext = { requestMonth(displayedMonth.plusMonths(1)) },
-                                onHeaderClick = {
-                                    viewModel.setOverviewYear(displayedMonth.year)
-                                    calendarView = CalendarView.ANNUAL_TABLE
-                                },
-                                // Today: the page goes back to the top, the grid scrolls to this month (a short way smoothly, a long way at once) and today's cell flashes when it is there.
-                                onToday = {
-                                    coroutineScope.launch {
-                                        mainScrollState.animateScrollTo(0)
-                                        requestMonth(YearMonth.from(today), flash = true)
+            // The menu opens with its ☰ button only: a sideways swipe no longer pulls it out (2026-11-26) — a finger on the month grid scrolls the weeks (up or down) instead. Once it is out, a swipe to the left,
+            // a press on the page beside it or Back puts it away (2026-12-16).
+            SidePanel(
+                state = drawerState,
+                share = MENU_PANEL_SHARE,
+                panel = { width ->
+                    AppMenuDrawerContent(
+                        drawerState = drawerState,
+                        width = width,
+                        onEditPrompt = { showEditPromptDialog = true },
+                        onCopyPromptWithData = {
+                            clipboardManager.setText(AnnotatedString(aiInsightsViewModel.promptWithData()))
+                            Toast.makeText(context, "Prompt with data copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        onCopyData = {
+                            clipboardManager.setText(AnnotatedString(aiInsightsViewModel.dataOnly()))
+                            Toast.makeText(context, "Data copied to clipboard", Toast.LENGTH_SHORT).show()
+                        },
+                        onManageHabits = {
+                            coroutineScope.launch { drawerState.close() }
+                            onNavigateToManageHabits()
+                        },
+                        onSettings = {
+                            coroutineScope.launch { drawerState.close() }
+                            onNavigateToSettings()
+                        },
+                        onGym = {
+                            coroutineScope.launch { drawerState.close() }
+                            onNavigateToGym()
+                        },
+                        onDesktopLink = {
+                            coroutineScope.launch { drawerState.close() }
+                            onNavigateToDesktopLink()
+                        },
+                    )
+                },
+            ) {
+                // contentWindowInsets = 0: the outer Scaffold in Navigation.kt already applies the
+                // status-bar/safe-area inset via innerPadding, so applying it again here would double it.
+                Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0)) { padding ->
+                    BoxWithConstraints(modifier = Modifier.padding(padding).fillMaxSize()) {
+                        // Split in two (2026-12-13): the top row and the month stay put and the sections scroll on their own under them; a short screen scrolls all of it as one.
+                        val split = maxHeight >= SPLIT_MIN_HEIGHT_DP.dp
+                        // The days-off section gets its own scroll when it would push the month off the screen.
+                        val dayOffMax = (maxHeight - (CALENDAR_HEADER_HEIGHT_DP + MONTH_LABEL_HALF_DP + SMALL_MONTH_ROW_DP * GRID_VISIBLE_ROWS + 76).dp).coerceAtLeast(150.dp)
+                        CompositionLocalProvider(LocalSectionRef provides { id -> Modifier.refId(id) }, LocalVitalityRef provides { id -> Modifier.refId(id) }) {
+                            SplitCalendarPage(
+                                scroll = mainScrollState,
+                                split = split,
+                                pager = pager,
+                                month = {
+                                    DevId("0.1", "Main Calendar")
+                                    // The one top row: menu, today's date and the time in white neon (press it for today), the jelly phone (glowing while the phone is connected to the PC) and the 👾, which drops the
+                                    // days-off section (0.28) down under this row, pushing the month below it down.
+                                    CalendarTopBar(
+                                        month = displayedMonth,
+                                        today = today,
+                                        // The date on the row is the day picked.
+                                        selected = selectedDate,
+                                        phoneConnected = phoneConnected,
+                                        onPhoneLink = onNavigateToDesktopLink,
+                                        // The 👾 beside the phone (0.1.12): shows and hides the countdown section under this row.
+                                        dayOffOpen = dayOffOpen,
+                                        onDayOff = {
+                                            dayOffOpen = !dayOffOpen
+                                            if (!dayOffOpen) dayOffPickerOpen = false
+                                        },
+                                        onMenuClick = { coroutineScope.launch { drawerState.open() } },
+                                        // Today (press the date): the day everything shows becomes today, the sections go back to their top (on the first page), the month scrolls to this month,
+                                        // and today's cell flashes.
+                                        onToday = {
+                                            viewModel.selectDate(careToday)
+                                            reveal = DayReveal(careToday, reveal.nonce + 1)
+                                            coroutineScope.launch {
+                                                if (pager.currentPage == 0) mainScrollState.animateScrollTo(0)
+                                                requestMonth(YearMonth.from(today), flash = true)
+                                            }
+                                        },
+                                    )
+                                    Box(modifier = if (split) Modifier.heightIn(max = dayOffMax).verticalScroll(rememberScrollState()) else Modifier) {
+                                        DayOffPanelHost(open = dayOffOpen, pickerOpen = dayOffPickerOpen, onTogglePicker = { dayOffPickerOpen = !dayOffPickerOpen })
+                                    }
+                                    CalendarWeekdayRow()
+                                    // The month grid is one scrolling list of weeks (see MonthScroll.kt): a finger moves it smoothly through the months, a little at a time, with the end of one month and the start of
+                                    // the next on show together and a line of white neon, with the new month's name in it, where a month begins. It is six low weeks tall, always (SMALL_MONTH_ROW_DP).
+                                    val rowHeight = SMALL_MONTH_ROW_DP.dp
+                                    ScrollingWeeks(
+                                        today = today,
+                                        month = displayedMonth,
+                                        jump = jump,
+                                        reveal = reveal,
+                                        light = light,
+                                        rowHeight = rowHeight,
+                                        onMonthShown = viewModel::goToMonth,
+                                        onJumpDone = {
+                                            if (flashWhenThere) {
+                                                flashWhenThere = false
+                                                flashToday = true
+                                            }
+                                        },
+                                    ) { monday, rowModifier ->
+                                        WeekRow(
+                                            monday = monday,
+                                            modifier = rowModifier,
+                                            today = today,
+                                            lastNight = lastNight,
+                                            selectedDate = selectedDate,
+                                            lightDay = lightDay,
+                                            light = light,
+                                            customHabits = customHabits,
+                                            habitsInView = habitsInView,
+                                            workSchedule = workSchedule,
+                                            dayEmojis = dayEmojis,
+                                            dayPoints = dayPoints,
+                                            flashToday = flashToday,
+                                            dayOffTarget = dayOffTarget,
+                                            // Pressing a day only picks it: the date on the top row and the sections under the month show that day.
+                                            onDayClick = viewModel::selectDate,
+                                            cellHeight = rowHeight - 3.dp,
+                                            lineMargin = SMALL_MONTH_LINE_MARGIN_DP.dp,
+                                        )
                                     }
                                 },
-                            )
-                            DayOffPanelHost(open = dayOffOpen, pickerOpen = dayOffPickerOpen, onTogglePicker = { dayOffPickerOpen = !dayOffPickerOpen })
-                            CalendarWeekdayRow()
-                            // The month grid is one scrolling list of weeks (see MonthScroll.kt): a finger moves it smoothly through the months, a little at a time, with the end of one month and the start of the next on show
-                            // together and a line of white neon where a month begins. It is six weeks tall, always, so nothing under it moves as the months go by.
-                            ScrollingWeeks(
-                                today = today,
-                                month = displayedMonth,
-                                jump = jump,
-                                onMonthShown = viewModel::goToMonth,
-                                onJumpDone = {
-                                    if (flashWhenThere) {
-                                        flashWhenThere = false
-                                        flashToday = true
-                                    }
+                                // The white line between the month and the sections: it stays put while they scroll under it.
+                                line = { NeonDivider() },
+                                // Swipe the part under the month to the left for Vitality (2026-12-14): the Vitality card (0.33), the desktop's — how the last week of vitamins, skin care
+                                // and upkeep went, what is needed, the bonus things and where I'm low.
+                                beside = {
+                                    VitalityCard(
+                                        today = today,
+                                        selected = selectedDate,
+                                        habits = customHabits,
+                                        upcoming = upcomingItems,
+                                        record = vitalityRecord,
+                                        recordedDates = recordedDatesPerHabit,
+                                        streakDays = customHabits.firstOrNull { it.isStreakHabit }?.let { habitStreaks[it.id] } ?: 0,
+                                        onPick = { date ->
+                                            requestMonth(YearMonth.from(date))
+                                            viewModel.selectDate(date)
+                                        },
+                                    )
+                                    Spacer(Modifier.height(24.dp))
                                 },
-                            ) { monday, rowModifier ->
-                                WeekRow(
-                                    monday = monday,
-                                    modifier = rowModifier,
-                                    today = today,
-                                    selectedDate = selectedDate,
-                                    customHabits = customHabits,
-                                    habitsInView = habitsInView,
-                                    workSchedule = workSchedule,
-                                    dayEmojis = dayEmojis,
-                                    dayPoints = dayPoints,
-                                    flashToday = flashToday,
-                                    dayOffTarget = dayOffTarget,
-                                    // Pressing a day only picks it: the Journal, the Supplements and the Skin care below show that day (the little Log Habit / Add Event pop-up is gone).
-                                    onDayClick = viewModel::selectDate,
-                                )
-                            }
-                            // Under the month the page is one stack with no gaps and no boxes (2026-11-27), a line of white neon cutting between one section and the next. Since 2026-12-01 the order is: the To do box and, under
-                            // it, the Skin care (each the whole width of the page), then the Journal, the Habits, the Supplements and the Vitality.
-                            CompositionLocalProvider(LocalSectionRef provides { id -> Modifier.refId(id) }, LocalVitalityRef provides { id -> Modifier.refId(id) }) {
-                                NeonDivider()
-                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            ) {
+                                // Under the month, one stack with no gaps (a line of white neon between sections), in this order since 2026-12-13: To do, Record, Skin care, Supplements.
+                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = SECTION_SIDE_DP.dp, vertical = SECTION_PAD_DP.dp)) {
                                     UpcomingSection(
                                         items = upcomingItems,
                                         today = today,
@@ -360,19 +378,12 @@ fun CalendarScreen(
                                         onComplete = { item -> viewModel.completeUpcomingItem(item, completionDay(selectedDate, today)) },
                                         extras = extras,
                                         doneDay = completionDay(selectedDate, today),
-                                        // The pencil: which things keep reminding, and from how many days; the bottom row: the repeating things as emoji, and a + for an event.
                                         onEditReminders = { remindersOpen = true },
-                                        chores = choreViews,
-                                        onChore = { key -> recurringItems.firstOrNull { it.id == key }?.let { viewModel.completeUpcomingItem(it, completionDay(selectedDate, today)) } },
-                                        onAddEventBottom = { eventDialogTarget = EventDialogTarget.Creating },
                                     )
                                 }
                                 NeonDivider()
-                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-                                    SkinCareHalf(today = careToday, selected = selectedDate, workSchedule = workSchedule, onSettings = { cardSettingsTab = CardSettingsTab.SKIN_CARE })
-                                }
-                                NeonDivider()
-                                JournalDropdown(
+                                // The Record (2026-12-13: the Journal and the Habits box in one): press to record on the day picked, hold for the figures.
+                                RecordDropdown(
                                     today = today,
                                     selected = selectedDate,
                                     open = informationSettings.journalExpanded,
@@ -380,31 +391,15 @@ fun CalendarScreen(
                                     habits = customHabits,
                                     loggedOnSelected = selectedDateHabits,
                                     recordedDates = recordedDatesPerHabit,
+                                    lastLogged = lastLoggedPerHabit,
+                                    streaks = habitStreaks,
                                     onHabit = { habit -> viewModel.toggleHabitExclusive(selectedDate, habit, selectedDateHabits) },
+                                    onNotes = onNavigateToHabitNotes,
                                 )
                                 NeonDivider()
-                                // The Habits, directly under the Journal (2026-12-01): a row of emoji, and the one pressed says its figures under it.
-                                InformationBox(
-                                    today = today,
-                                    habits = customHabits,
-                                    lastLoggedPerHabit = lastLoggedPerHabit,
-                                    recordedDatesPerHabit = recordedDatesPerHabit,
-                                    habitStreaks = habitStreaks,
-                                    onOpenHabitNotes = onNavigateToHabitNotes,
-                                    sectionSettings = informationSettings,
-                                    onToggleHabitsExpanded = viewModel::toggleHabitsExpanded,
-                                    dayOffChip = {
-                                        DayOffChip(
-                                            text = dayOffChipLabel,
-                                            open = dayOffOpen,
-                                            onClick = {
-                                                dayOffOpen = !dayOffOpen
-                                                if (!dayOffOpen) dayOffPickerOpen = false
-                                            },
-                                            modifier = Modifier.refId("0.3.4"),
-                                        )
-                                    },
-                                )
+                                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = SECTION_SIDE_DP.dp, vertical = SECTION_PAD_DP.dp)) {
+                                    SkinCareHalf(today = careToday, selected = selectedDate, workSchedule = workSchedule, onSettings = { cardSettingsTab = CardSettingsTab.SKIN_CARE })
+                                }
                                 NeonDivider()
                                 SupplementsDropdown(
                                     today = careToday,
@@ -415,25 +410,13 @@ fun CalendarScreen(
                                     onAdd = { cardSettingsTab = CardSettingsTab.SUPPLEMENTS },
                                 )
                                 NeonDivider()
-                                // The Vitality card (0.33), the desktop's: how the last week of vitamins, skin care and upkeep went, what is needed, the bonus things and where I'm low.
-                                VitalityCard(
-                                    today = today,
-                                    selected = selectedDate,
-                                    habits = customHabits,
-                                    upcoming = upcomingItems,
-                                    record = vitalityRecord,
-                                    onPick = { date ->
-                                        requestMonth(YearMonth.from(date))
-                                        viewModel.selectDate(date)
-                                    },
-                                )
                                 Spacer(Modifier.height(24.dp))
                             }
                         }
                     }
                 }
             }
-            DayOffFlight(dayOffFlight, glow = CountdownGreen, ref = Modifier.refId("0.1.11"))
+            DayOffFlight(dayOffFlight, glow = DayOffPurple, ref = Modifier.refId("0.1.11"))
         }
     }
 
@@ -531,85 +514,6 @@ fun CalendarScreen(
     cardSettingsTab?.let { tab -> CardSettingsDialog(tab, onClose = { cardSettingsTab = null }) }
 }
 
-/** How tall the Calendar's top row is, and how big its arrow and menu buttons are (2026-11-27: 48 and 40 dp before — a thinner row, to leave room for what is under the month). */
-internal const val CALENDAR_HEADER_HEIGHT_DP = 40
-internal const val CALENDAR_HEADER_ICON_DP = 36
-
-/**
- * The Calendar's one top row, in Fourth Better's style: menu and previous on the left, the month in capitals and the year (tap them for the Month Overview, 0.7) with the month's
- * number after them (11 for November), a "Today" link when another month is showing, then next — and beside next the jelly phone (it glows neon green while the phone is connected to the PC, and opens the
- * Desktop link page) and the 👾 (the days-off countdown, lit while its section is down). (The 🎙 that was here is in Settings now.) The controls are a little smaller than usual and a long name like SEPTEMBER 2026 shrinks to fit, so it all stays on this one row. Each control has its
- * Reference-mode number, 0.1.1 to 0.1.8, in the order they are listed here.
- */
-@Composable
-private fun CalendarHeader(
-    displayedMonth: YearMonth,
-    today: LocalDate,
-    isCurrentMonth: Boolean,
-    phoneConnected: Boolean,
-    onPhoneLink: () -> Unit,
-    onMenuClick: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onHeaderClick: () -> Unit,
-    onToday: () -> Unit,
-) {
-    val header = calendarHeaderText(displayedMonth, today)
-    Row(
-        modifier = Modifier.fillMaxWidth().height(CALENDAR_HEADER_HEIGHT_DP.dp).padding(horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onMenuClick, modifier = Modifier.size(CALENDAR_HEADER_ICON_DP.dp).refId("0.1.1")) { Icon(Icons.Filled.Menu, contentDescription = "Menu") }
-        IconButton(onClick = onPrevious, modifier = Modifier.size(CALENDAR_HEADER_ICON_DP.dp).refId("0.1.2")) { Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month") }
-        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            FitText(
-                text = header.title,
-                maxSp = 16f,
-                minSp = 10f,
-                modifier = Modifier.weight(1f, fill = false).clickable(onClick = onHeaderClick).refId("0.1.3"),
-            )
-            Text(
-                text = header.number,
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 6.dp).refId("0.1.4"),
-            )
-            // The year's last two digits, after the number ("SU 29 NOV 11 26"); another month has its whole year in its name.
-            if (header.year.isNotEmpty()) {
-                Text(
-                    text = header.year,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 5.dp).refId("0.1.10"),
-                )
-            }
-            if (!isCurrentMonth) {
-                Text(
-                    text = "Today",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onToday).padding(horizontal = 6.dp, vertical = 4.dp).refId("0.1.5"),
-                )
-            }
-        }
-        IconButton(onClick = onNext, modifier = Modifier.size(CALENDAR_HEADER_ICON_DP.dp).refId("0.1.6")) { Icon(Icons.Filled.ChevronRight, contentDescription = "Next month") }
-        PhoneLinkButton(connected = phoneConnected, onClick = onPhoneLink, modifier = Modifier.padding(start = 2.dp, end = 6.dp).refId("0.1.7"))
-    }
-}
-
-/** [text] on one line at the biggest size from [maxSp] down to [minSp] (1 sp at a time) that fits the width it is given. */
-@Composable
-private fun FitText(text: String, maxSp: Float, minSp: Float, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier = modifier) {
-        val measurer = rememberTextMeasurer()
-        var size = maxSp
-        while (size > minSp && measurer.measure(text, androidx.compose.ui.text.TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false).size.width > constraints.maxWidth) size -= 1f
-        Text(text = text, fontSize = size.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
-    }
-}
-
 private val workTimeFmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
 /** What a day's cell shows about work: the first shift's times, or OFF on a day that has been read and
@@ -633,7 +537,11 @@ private fun WeekRow(
     monday: LocalDate,
     modifier: Modifier,
     today: LocalDate,
+    lastNight: LocalDate?,
     selectedDate: LocalDate,
+    // The day the light counts as picked (DayLight.kt, lightDayOf): today while the day selected is only the one the cards follow by themselves.
+    lightDay: LocalDate,
+    light: DayLightState,
     customHabits: List<CustomHabit>,
     habitsInView: Map<LocalDate, Set<Long>>,
     workSchedule: WorkSchedule,
@@ -642,6 +550,8 @@ private fun WeekRow(
     flashToday: Boolean,
     dayOffTarget: LocalDate?,
     onDayClick: (LocalDate) -> Unit,
+    cellHeight: Dp = CalendarCellHeight,
+    lineMargin: Dp = MONTH_LINE_MARGIN_DP.dp,
 ) {
     val hasSelected = selectedDate.toEpochDay() - monday.toEpochDay() in 0..6
     Row(modifier = modifier.zIndex(if (hasSelected) 1f else 0f)) {
@@ -649,11 +559,18 @@ private fun WeekRow(
             val date = monday.plusDays(column.toLong())
             val isToday = date == today
             val activeHabitIds = habitsInView[date] ?: emptySet()
+            // The light of the box by the light's own rules, and the fainter one the day just left keeps in the small hours (the stronger shows, and when it is the day just left's it trails off to the left).
+            val ownLight = light.strengthOf(date, today, lightDay)
+            val trail = if (date == lastNight) LAST_NIGHT_STRENGTH else 0f
             CalendarDayCell(
                 day = date.dayOfMonth,
-                isSelected = date == selectedDate,
                 isToday = isToday,
-                flash = isToday && flashToday,
+                // How much of the white light this box has (DayLight.kt): today's, the day picked's, and — from midnight to 6 a.m. — the day just left keeps a fainter one of its own that trails off to the left.
+                light = maxOf(ownLight, trail),
+                trailing = trail > ownLight,
+                neon = light.neonOf(date, today, lightDay),
+                // The Today button's flash (not on the day lit as picked: its light says where it is).
+                flash = isToday && flashToday && date != lightDay,
                 habitColors = customHabits
                     .filter { it.id in activeHabitIds && it.linkedToCalendar }
                     .map { Color(it.colorArgb) },
@@ -665,6 +582,8 @@ private fun WeekRow(
                 // What the day banked and fell short of: at the top right, away from the 👾 in the bottom corner.
                 points = dayPoints[date],
                 monthLine = monthLineEdges(date),
+                height = cellHeight,
+                lineMargin = lineMargin,
             )
         }
     }

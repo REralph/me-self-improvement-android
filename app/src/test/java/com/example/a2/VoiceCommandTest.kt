@@ -13,7 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What a sentence means to Mimi: the phrasings the user is likely to say (the speech recogniser gives plain lower-case-ish text with no punctuation), and that nothing odd is read into the rest. */
+/** What a sentence means to ME: the phrasings the user is likely to say (the speech recogniser gives plain lower-case-ish text with no punctuation), and that nothing odd is read into the rest. */
 class VoiceCommandTest {
     private fun cmd(sentence: String) = parseVoiceCommand(sentence)
 
@@ -23,7 +23,7 @@ class VoiceCommandTest {
 
     @Test fun theSkinCareRoutineForToday() = assertAll(
         VoiceCommand.SkinRoutine(DayRef.TODAY, SkinPart.BOTH),
-        "what's the skin care routine for today", "what is my skincare routine today", "skin care today", "tell me my skin care routine", "hey Mimi, what's my skin-care routine?",
+        "what's the skin care routine for today", "what is my skincare routine today", "skin care today", "tell me my skin care routine", "hey ME, what's my skin-care routine?",
         "skincare",
     )
 

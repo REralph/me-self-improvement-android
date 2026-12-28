@@ -22,6 +22,10 @@ interface CustomHabitDao {
     @Update
     suspend fun updateHabit(habit: CustomHabit)
 
+    /** Changes one habit's emoji to [emoji] — only if it still is [onlyIfEmoji] (so an emoji the user chose is never overwritten); returns how many rows changed (0 or 1). */
+    @Query("UPDATE custom_habits SET emoji = :emoji WHERE id = :habitId AND emoji = :onlyIfEmoji")
+    suspend fun changeEmoji(habitId: Long, emoji: String, onlyIfEmoji: String): Int
+
     @Delete
     suspend fun deleteHabit(habit: CustomHabit)
 

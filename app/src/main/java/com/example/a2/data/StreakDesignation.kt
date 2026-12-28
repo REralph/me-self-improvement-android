@@ -1,9 +1,12 @@
 package com.example.a2.data
 
+import com.example.a2.vitality.looksGood
+
 /**
  * The habits that make a day NOT Streak when recorded on it: every other habit that is applicable to
- * the Calendar — [CustomHabit.linkedToCalendar] ("Linked", the default) — plus any habit explicitly
- * configured to link with Streak ([CustomHabit.breaksStreakOfHabitId]), even if it is "Do Not Link"
+ * the Calendar — [CustomHabit.linkedToCalendar] ("Linked", the default), except the healthy ones (the
+ * gym, meditating, stretching and the like; 2026-12-25: only a minus or a 0 record puts the cloud out)
+ * — plus any habit explicitly configured to link with Streak ([CustomHabit.breaksStreakOfHabitId]), even if it is "Do Not Link"
  * for dot rendering, so an explicit relationship is never ignored. A "Do Not Link" habit that has no
  * such relationship (it paints no dot, e.g. Running) does not affect Streak.
  *
@@ -14,7 +17,7 @@ fun List<CustomHabit>.streakConflictingHabitIds(streakHabitId: Long?): Set<Long>
     if (streakHabitId == null) {
         emptySet()
     } else {
-        filter { it.id != streakHabitId && (it.linkedToCalendar || it.breaksStreakOfHabitId == streakHabitId) }
+        filter { it.id != streakHabitId && ((it.linkedToCalendar && !looksGood(it.name)) || it.breaksStreakOfHabitId == streakHabitId) }
             .map { it.id }
             .toSet()
     }

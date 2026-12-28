@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * How the Calendar page is wired to its scrolling month grid (2026-11-28). The page cannot be put on a screen in a unit test, and the grid itself is tested on its own (MonthScrollTest here, PhoneMonthScrollTest in the
  * desktop project), so this reads the source for the one thing that is easy to break without any test noticing: every button that names a month must ASK THE GRID TO SCROLL there (`requestMonth`), not just change
- * the name above it — a name that changes while the weeks stay where they are is exactly what the arrows would do if they were wired to the ViewModel directly.
+ * the name above it — a name that changes while the weeks stay where they are is exactly what a button wired to the ViewModel directly would do. (The ‹ › arrows are gone since 2026-12-13.)
  */
 class CalendarScrollWiringTest {
     private val screen = File("src/main/java/com/example/a2/ui/calendar/CalendarScreen.kt").readText()
@@ -23,8 +23,7 @@ class CalendarScrollWiringTest {
     }
 
     @Test fun everyButtonThatNamesAMonthAsksTheGridToScrollThere() {
-        assertTrue("the previous arrow", "onPrevious = { requestMonth(displayedMonth.minusMonths(1)) }" in screen)
-        assertTrue("the next arrow", "onNext = { requestMonth(displayedMonth.plusMonths(1)) }" in screen)
+        assertTrue("there are no month arrows any more", "requestMonth(displayedMonth" !in screen)
         assertTrue("Today (and then today's cell flashes)", "requestMonth(YearMonth.from(today), flash = true)" in screen)
         assertTrue("a date picked on the Vitality card", "requestMonth(YearMonth.from(date))" in screen)
         assertTrue("the notification's +", Regex("openLogHabitSignal\\) \\{[^}]*?requestMonth\\(YearMonth\\.from\\(today\\)\\)", RegexOption.DOT_MATCHES_ALL).containsMatchIn(screen))
@@ -45,11 +44,11 @@ class CalendarScrollWiringTest {
         assertTrue("there is no month-by-month stepping left in the ViewModel", "goToPreviousMonth" !in viewModel && "goToNextMonth" !in viewModel)
     }
 
-    @Test fun theSkinCareAndTheSupplementsGoByTheCareDayWhichBeginsAtThreeInTheMorning() {
+    @Test fun theSkinCareAndTheSupplementsGoByTheCareDayWhichBeginsAtMidnight() {
         assertTrue("the skin care half is given the care day", "SkinCareHalf(today = careToday" in screen)
         assertTrue("and so are the supplements", screen.substringAfter("SupplementsDropdown(").take(120).contains("today = careToday"))
         assertTrue("the day selected begins on the care day", "MutableStateFlow(_careToday.value)" in viewModel)
-        assertTrue("and follows it when it moves on at 03:00 (unless another day was picked)", "followCareDay(_selectedDate.value, _careToday.value, care)" in viewModel)
+        assertTrue("and follows it when it moves on at midnight (unless another day was picked)", "followCareDay(_selectedDate.value, _careToday.value, care)" in viewModel)
         assertTrue("the care day is worked out from the clock, not from the calendar date", "careDayOf(LocalDateTime.now())" in viewModel && "careDayOf(clock)" in viewModel)
     }
 }

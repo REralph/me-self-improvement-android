@@ -59,8 +59,8 @@ class BegunSupplementsTest {
         assertEquals(DoseState.TAKEN, stateOf(cloveDay, clove, begun, mapOf(clove to true)))
         assertEquals(Slot.EVENING, clove.slot)
         assertEquals(Slot.EVENING, garlic.slot)
-        assertEquals("Clove", clove.short)
-        assertEquals("Garlic", garlic.short)
+        assertEquals("Clove and black pepper", clove.short)
+        assertEquals("Chopped garlic and honey", garlic.short)
     }
 
     @Test fun nothingOfTheTwoIsCountedInTheSafetyCheckAndTheOthersAreUnchanged() {

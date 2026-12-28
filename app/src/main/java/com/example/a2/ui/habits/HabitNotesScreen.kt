@@ -113,7 +113,7 @@ private fun HabitBulletNotes(
     var fieldValue by remember(habit.id) { mutableStateOf(normalizeToBullets(initialText)) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Text("${habit.emoji} ${habit.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(habit.emoji, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = fieldValue,
             onValueChange = { new ->
@@ -166,7 +166,7 @@ private fun SelectHabitsDialog(
                         ) {
                             // The app's one tick (the neon ✓), as everywhere else.
                             NeonTick(done = checked, box = 36.dp, onClick = { onToggle(habit.id, !checked) })
-                            Text("${habit.emoji} ${habit.name}", modifier = Modifier.padding(start = 2.dp))
+                            Text(habit.emoji, modifier = Modifier.padding(start = 2.dp))
                         }
                     }
                 }

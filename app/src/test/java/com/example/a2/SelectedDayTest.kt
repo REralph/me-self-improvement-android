@@ -62,10 +62,16 @@ class SelectedDayTest {
     @Test fun theSelectedFillIsFaintAndWhiteNotTheBlueOfTheAccentColour() {
         assertTrue(SELECT_FILL_ALPHA in 0.03f..0.15f, "a faint white card: $SELECT_FILL_ALPHA")
         val cell = File("src/main/java/com/example/a2/ui/calendar/MonthCalendarDesign.kt").readText()
-        assertTrue("isSelected -> Color.White.copy(alpha = SELECT_FILL_ALPHA)" in cell, "the cell fills the selected day with the faint white")
+        assertTrue("(SELECT_FILL_ALPHA - plain.alpha) * light" in cell, "a lit day's fill is the faint white, the more of it the more light it has")
         assertTrue("isSelected -> colors.primary" !in cell, "and no longer with the accent colour (it looked blue)")
         assertTrue("Modifier.border(1.5.dp, outline" !in cell, "or outlines it")
-        assertTrue(".selectedDay(isSelected" in cell, "the cell rises when it is selected")
+        // 2026-12-09: there is one white light (DayLight.kt): all of it on today, a quarter of it moving to another day picked, and the day just left keeps a fainter one. The grid tells each cell how much it has.
+        assertTrue("val lit = light > 0.001f" in cell, "a box with any of the light is lit")
+        assertTrue(".selectedDay(lit," in cell && "fade = light" in cell, "and rises with as much of it as it has")
+        // 2026-12-21: the day just left is drawn with its light strongest at the right-hand edge (next to today) and fading off to the left, the fill with it.
+        assertTrue("trailing: Boolean = false" in cell && "trailing = trailing)" in cell && "if (trailing) Modifier.background(Brush.horizontalGradient(" in cell, "a cell can be told it is the day just left, and then its light and its fill trail off to the left")
+        val grid = File("src/main/java/com/example/a2/ui/calendar/CalendarScreen.kt").readText()
+        assertTrue("light.strengthOf(date, today, lightDay)" in grid && "LAST_NIGHT_STRENGTH" in grid, "the grid gives today, the day picked and last night their light")
         assertTrue("gap = 3.dp" in cell, "and says how close its neighbours are (1.5 dp of padding each way: 3 dp), so it never reaches them")
     }
 

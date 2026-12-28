@@ -12,6 +12,7 @@ import com.example.a2.ui.calendar.UpcomingItem
 import com.example.a2.ui.calendar.scheduleLabel
 import com.example.a2.ui.calendar.visibleUpcomingItems
 import com.example.a2.ui.gym.parseSetLog
+import com.example.a2.vitality.VitalityRepository
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 
@@ -105,7 +106,8 @@ class DesktopLinkSnapshotBuilder(context: Context) {
             workShifts = linkWorkShifts(work),
             workCoveredDays = linkWorkCoveredDays(work),
             care = CareRepository.getInstance(appContext).wire(),
-            features = listOf(LINK_FEATURE_CARE_STAMPS, LINK_FEATURE_BEGUN_SUPPLEMENTS, LINK_FEATURE_ADDED_SUPPLEMENTS),
+            features = listOf(LINK_FEATURE_CARE_STAMPS, LINK_FEATURE_BEGUN_SUPPLEMENTS, LINK_FEATURE_ADDED_SUPPLEMENTS, LINK_FEATURE_SKIN_SHARED, LINK_FEATURE_HABIT_BREAKS),
+            habitBreaks = VitalityRepository.getInstance(appContext).state.value.breaks,
         )
     }
 }

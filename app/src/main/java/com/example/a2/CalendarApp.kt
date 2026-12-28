@@ -4,11 +4,16 @@ import android.app.Application
 import androidx.core.app.NotificationManagerCompat
 import com.example.a2.data.DailyHabitNotificationSettingsRepository
 import com.example.a2.data.DesktopLinkSettingsRepository
+import com.example.a2.data.HabitSeeds
 import com.example.a2.data.NotificationSettingsRepository
 import com.example.a2.link.DesktopLinkService
 import com.example.a2.link.LinkCheckIn
 import com.example.a2.reminder.DailyHabitNotificationScheduler
 import com.example.a2.reminder.NotificationHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class CalendarApp : Application() {
     override fun onCreate() {
@@ -20,7 +25,7 @@ class CalendarApp : Application() {
         if (NotificationSettingsRepository.getInstance(this).turnEverythingOffOnce()) {
             DailyHabitNotificationSettingsRepository.getInstance(this).update { it.copy(enabled = false) }
             DailyHabitNotificationScheduler.cancel(this)
-            // The "Mimi" notification is the Desktop link running in the background: Android requires a notification for as long as that service
+            // The "ME" notification is the Desktop link running in the background: Android requires a notification for as long as that service
             // runs and the app can't hide it, so the only way to have none is for it not to run. So the "Desktop link in the background" switch is
             // turned off too (the PC then syncs while the Desktop link page is open on the phone); it can be switched back on in Settings.
             DesktopLinkSettingsRepository.getInstance(this).setAlwaysOn(false)
@@ -29,6 +34,9 @@ class CalendarApp : Application() {
         }
 
         NotificationHelper.createChannel(this)
+
+        // The first time this runs on a phone (2026-12-02): the Meditating and Morning stretches habits are put in, and the Drink habit's 🥃 becomes a 🍷 — once, never again (see HabitSeeds).
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { HabitSeeds.seedOnce(this@CalendarApp) } }
 
         // The phone tells the PC it is here every ~15 minutes while on Wi-Fi, and when it joins one (see LinkCheckIn) — no notification, no always-on service.
         // Safe to repeat: there is only ever one copy of the schedule.

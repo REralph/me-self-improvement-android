@@ -13,10 +13,10 @@ import com.example.a2.link.LinkSnapshot
 import com.example.a2.link.linkHabitLogs
 import com.example.a2.link.linkHabits
 import com.example.a2.ui.calendar.HabitStatsTracker
-import com.example.a2.ui.calendar.habitDisplayLine
+import com.example.a2.ui.calendar.habitInformationLine
 import com.example.a2.ui.calendar.habitOverviewNumbers
-import com.example.a2.ui.calendar.totalForPeriod
 import com.example.a2.ui.calendar.withStreakBackfill
+import com.example.a2.vitality.ROTATION_CYCLE
 import java.io.File
 import java.time.LocalDate
 import kotlin.random.Random
@@ -42,7 +42,7 @@ import org.junit.Test
 
 /**
  * "What does the phone show?", written down. Runs the phone's REAL habit code — CustomHabitRepository,
- * HabitStatsTracker, habitDisplayLine, withStreakBackfill, exactly as the Calendar screens combine them —
+ * HabitStatsTracker, habitInformationLine, withStreakBackfill, exactly as the Calendar screens combine them —
  * over a fake in-memory database, for several awkward scenarios, and records for each: the Information
  * lines and the Calendar's dots. It writes them to build/parity/habit-parity.json together with the
  * snapshot the phone would send for the same data. The desktop project's parity test loads that file,
@@ -84,6 +84,7 @@ class HabitParityGoldenTest {
         override suspend fun allHabitsOnce(): List<CustomHabit> = habits
         override suspend fun insertHabit(habit: CustomHabit): Long = error("read-only fake")
         override suspend fun updateHabit(habit: CustomHabit) = error("read-only fake")
+        override suspend fun changeEmoji(habitId: Long, emoji: String, onlyIfEmoji: String): Int = error("read-only fake")
         override suspend fun deleteHabit(habit: CustomHabit) = error("read-only fake")
         override fun logsInRange(startEpochDay: Long, endEpochDay: Long): Flow<List<CustomHabitLog>> =
             flowOf(logs.filter { it.dateEpochDay in startEpochDay..endEpochDay })
@@ -137,6 +138,8 @@ class HabitParityGoldenTest {
         habit(8, "Reading", linked = false, values = setOf(HabitDisplayValue.GOAL_PROGRESS, HabitDisplayValue.TOTAL), months = 1,
             goalDays = 30, mode = GoalStartMode.TODAY, goalStart = day(-12)),
         habit(9, "Empty line", values = emptySet()), // shown, but nothing selected: just its emoji
+        habit(10, "Journal writing", values = setOf(HabitDisplayValue.GOAL_PROGRESS), goalDays = 60, mode = GoalStartMode.CHOSEN_DATE,
+            goalStart = day(-45), goalEnd = day(-5)), // overdue
     )
 
     private fun realisticLogs(seed: Int, spanDays: Int = 260): Pair<List<CustomHabitLog>, List<Long>> {
@@ -184,19 +187,13 @@ class HabitParityGoldenTest {
             )
             delay(150) // let every flow settle
 
-            // The Information card — the same loop InformationBox runs.
+            // The Habits section — the same lines InformationBox shows.
             val infoLines = customHabits.value.filter { it.showInInformation }.map { habit ->
-                habitDisplayLine(
-                    emoji = habit.emoji,
-                    displayValues = habit.displayValues,
-                    goalDurationDays = habit.goalDurationDays,
-                    goalStartMode = habit.goalStartMode,
-                    goalStartDateEpochDay = habit.goalStartDateEpochDay,
-                    goalCompletionDateEpochDay = habit.goalCompletionDateEpochDay,
+                habitInformationLine(
+                    habit = habit,
                     streakDays = streaks[habit.id] ?: 0,
                     lastDate = lastLogged[habit.id],
-                    total = totalForPeriod(recorded[habit.id] ?: emptyList(), today, habit.totalPeriodMonths),
-                    totalPeriodMonths = habit.totalPeriodMonths,
+                    recordedDates = recorded[habit.id] ?: emptyList(),
                     today = today,
                 )
             }
@@ -267,6 +264,8 @@ class HabitParityGoldenTest {
         assertTrue(typical.infoLines.size >= 7)
         assertTrue(typical.infoLines.any { it.contains("Streak: ") })
         assertTrue(typical.infoLines.any { it.contains("Overdue") })
+        // The habits of the rotation (if the build has one) say where they are in it, so that wording is compared with the desktop's too.
+        if (ROTATION_CYCLE.isNotEmpty()) assertTrue(typical.infoLines.any { it.contains("Its month: ") || it.contains("This month: ") })
         assertTrue(typical.dots.values.any { it.contains(1L) })
         assertEquals(emptyList<String>(), scenarios.first { it.name == "no habits at all" }.infoLines)
         // Without a designated Streak habit only the days Streak was actually RECORDED show its dot; with

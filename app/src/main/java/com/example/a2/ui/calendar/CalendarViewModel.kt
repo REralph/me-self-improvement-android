@@ -60,13 +60,13 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     val displayedMonth: StateFlow<YearMonth> = _displayedMonth
 
     /**
-     * The day the Supplements and the Skin care count as today (2026-11-28): the same as [today] except from midnight to 03:00, when the evening still going is the day before's (see [careDayOf]) — so what is ticked
-     * then lands on that day instead of on a new date whose evening has not begun. It moves on by itself at 03:00, and the day selected moves with it if it is the one that was selected.
+     * The day the Supplements and the Skin care count as today (2026-11-28): since 2026-12-21 the same as [today] (the care day begins at midnight, see [careDayOf]; it lagged until 03:00 before, so the evening still going
+     * stayed the day before's, and the hour in CareDay.kt can put that back). It moves on by itself at midnight, and the day selected moves with it if it is the one that was selected.
      */
     private val _careToday = MutableStateFlow(careDayOf(LocalDateTime.now()))
     val careToday: StateFlow<LocalDate> = _careToday
 
-    /** The day picked on the Calendar: the care day to begin with (a late night is still the day before until 03:00). */
+    /** The day picked on the Calendar: the care day to begin with (today, from midnight). */
     private val _selectedDate = MutableStateFlow(_careToday.value)
     val selectedDate: StateFlow<LocalDate> = _selectedDate
 
@@ -248,7 +248,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     _today.value = now
                     repository.rollForwardRecurringEvents(now)
                 }
-                // At 03:00 the care day moves on, and the day selected goes with it if it was the care day (a day picked by hand stays where it is).
+                // At midnight the care day moves on, and the day selected goes with it if it was the care day (a day picked by hand stays where it is).
                 val care = careDayOf(clock)
                 if (care != _careToday.value) {
                     _selectedDate.value = followCareDay(_selectedDate.value, _careToday.value, care)

@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.a2.care.CareRepository
+import com.example.a2.care.UvForecastRepository
 import com.example.a2.ui.theme.DevId
 import com.example.a2.ui.theme.GlassPageHeader
 import com.example.a2.ui.theme.refId
@@ -51,10 +52,10 @@ import kotlinx.coroutines.sync.withLock
 private const val PREFS = "ask_mimi"
 private const val KEY_SPEAK = "speak_answers"
 
-/** Holds the Ask Mimi page's state and runs what is asked, one thing at a time. */
+/** Holds the Ask ME page's state and runs what is asked, one thing at a time. */
 class AskMimiViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val assistant = VoiceAssistant(CareRepository.getInstance(application), AppAssistantSource(application))
+    private val assistant = VoiceAssistant(CareRepository.getInstance(application), AppAssistantSource(application), uv = { UvForecastRepository.getInstance(application).lookup() })
     private val oneAtATime = Mutex()
 
     private val _ui = MutableStateFlow(AskMimiUi(speakOn = prefs.getBoolean(KEY_SPEAK, true)))
@@ -72,7 +73,7 @@ class AskMimiViewModel(application: Application) : AndroidViewModel(application)
     /** Shows [message] (the microphone or the speech service had a problem) and stops listening. */
     fun showStatus(message: String) = _ui.update { it.copy(listening = false, partial = "", status = message) }
 
-    /** What the recogniser heard, best guess first: the first of them that Mimi understands is used, else the best guess (which it then says it didn't understand). */
+    /** What the recogniser heard, best guess first: the first of them that ME understands is used, else the best guess (which it then says it didn't understand). */
     fun askHeard(alternatives: List<String>) {
         val sentence = alternatives.firstOrNull { parseVoiceCommand(it) !is VoiceCommand.Unknown } ?: alternatives.firstOrNull().orEmpty()
         ask(sentence)
@@ -109,8 +110,8 @@ class AskMimiViewModel(application: Application) : AndroidViewModel(application)
 }
 
 /**
- * The Ask Mimi page (DevId 0.32): talk to Mimi — "skin care today", "complete morning vitamins", "what vitamins are left?", "am I working today?" — or type it.
- * [listen] opens the microphone as the page opens (the Ask Mimi icon, and "Hey Google, open Ask Mimi", come here this way); [onListenHandled] says it was done.
+ * The Ask ME page (DevId 0.32): talk to ME — "skin care today", "complete morning vitamins", "what vitamins are left?", "am I working today?" — or type it.
+ * [listen] opens the microphone as the page opens (the Ask ME icon, and "Hey Google, open Ask ME", come here this way); [onListenHandled] says it was done.
  */
 @Composable
 fun AskMimiScreen(listen: Boolean, onListenHandled: () -> Unit, onBack: () -> Unit, viewModel: AskMimiViewModel = viewModel()) {
@@ -144,7 +145,7 @@ fun AskMimiScreen(listen: Boolean, onListenHandled: () -> Unit, onBack: () -> Un
     }
 
     val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startListening() else viewModel.showStatus("Mimi needs the microphone to hear you — you can allow it when asked, or type instead.")
+        if (granted) startListening() else viewModel.showStatus("ME needs the microphone to hear you — you can allow it when asked, or type instead.")
     }
 
     fun mic() {
@@ -170,9 +171,9 @@ fun AskMimiScreen(listen: Boolean, onListenHandled: () -> Unit, onBack: () -> Un
         viewModel.listening(false)
     }
 
-    Scaffold(topBar = { GlassPageHeader(title = "🎙  Ask Mimi", onBack = onBack, backRef = "0.32.0") }) { padding ->
+    Scaffold(topBar = { GlassPageHeader(title = "🎙  Ask ME", onBack = onBack, backRef = "0.32.0") }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            DevId("0.32", "Ask Mimi", modifier = Modifier.padding(start = 16.dp))
+            DevId("0.32", "Ask ME", modifier = Modifier.padding(start = 16.dp))
             AskMimiContent(
                 ui = ui,
                 onMic = ::mic,

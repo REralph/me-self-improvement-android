@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
     // without the app ever leaving Calendar) wouldn't trigger a second LaunchedEffect run.
     private var openLogHabitSignal by mutableIntStateOf(0)
 
-    // The same idea for "talk to Mimi": raised each time the app is opened from the Ask Mimi icon (or its shortcut), which opens the Ask Mimi page already listening.
+    // The same idea for "talk to ME": raised each time the app is opened from the Ask ME icon (or its shortcut), which opens the Ask ME page already listening.
     private var askMimiSignal by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // While Mimi is on the screen the PC can always reach it — whatever page is open and whether or not the always-on switch is on — and is told the phone is
+    // While ME is on the screen the PC can always reach it — whatever page is open and whether or not the always-on switch is on — and is told the phone is
     // here, so the PC picks up the phone's data the moment it is opened (2026-11-27). Nothing listens once the app is out of sight (unless the always-on
     // switch or the Wi-Fi check-in asks for it).
     override fun onStart() {
@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    // Reference mode (called Developer Mode inside the code) lasts two hours; coming back to the app after a long time away finds it already off.
+    // Reference mode (called Developer Mode inside the code) lasts ten seconds; coming back to the app after that finds it already off.
     override fun onResume() {
         super.onResume()
         DeveloperSettingsRepository.getInstance(this).expireIfDue()
@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
          * DailyHabitNotifier.quickAddAction. */
         const val EXTRA_OPEN_LOG_HABIT = "com.example.a2.EXTRA_OPEN_LOG_HABIT"
 
-        /** Put on the intent once an Ask Mimi launch has been acted on. */
+        /** Put on the intent once an Ask ME launch has been acted on. */
         private const val EXTRA_ASK_MIMI_HANDLED = "com.example.a2.EXTRA_ASK_MIMI_HANDLED"
     }
 }

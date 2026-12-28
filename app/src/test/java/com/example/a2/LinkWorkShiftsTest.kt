@@ -17,7 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The work times Mimi passes to the desktop: what is sent, and that an older desktop can still read it. */
+/** The work times ME passes to the desktop: what is sent, and that an older desktop can still read it. */
 class LinkWorkShiftsTest {
     private val london = ZoneId.of("Europe/London")
     private val oct20 = LocalDate.of(2026, 10, 20)

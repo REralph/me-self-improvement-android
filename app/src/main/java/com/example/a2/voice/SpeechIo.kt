@@ -89,7 +89,7 @@ class SpeechInput(private val context: Context, private val listener: SpeechInpu
 /** What a SpeechRecognizer error means for the person using the page. */
 fun speechErrorMessage(error: Int): String = when (error) {
     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't catch that — tap the microphone and try again."
-    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mimi needs the microphone to hear you — allow it in the phone's settings, or type instead."
+    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "ME needs the microphone to hear you — allow it in the phone's settings, or type instead."
     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
         "The speech service couldn't be reached — check the connection, or type instead."
     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "The speech service is busy — try again in a moment."

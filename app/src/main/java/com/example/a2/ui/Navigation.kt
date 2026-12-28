@@ -1,6 +1,7 @@
 package com.example.a2.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,19 +12,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.Icons.Filled
 import androidx.compose.material.icons.Icons.Outlined
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -31,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -49,11 +58,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.a2.ui.calendar.CalendarScreen
+import com.example.a2.ui.calendar.CalendarViewModel
+import com.example.a2.ui.calendar.LifeScreen
 import com.example.a2.ui.calendar.CalendarHistoryScreen
 import com.example.a2.ui.calendar.ManageTasksScreen
 import com.example.a2.ui.dreams.DreamsHomeScreen
 import com.example.a2.ui.dreams.RecordDreamScreen
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 import com.example.a2.ui.gym.DailyMobilityScreen
 import com.example.a2.ui.gym.GymHomeScreen
 import com.example.a2.ui.gym.GymHistoryScreen
@@ -64,6 +76,8 @@ import com.example.a2.ui.habits.HabitNotesScreen
 import com.example.a2.ui.habits.ManageHabitsScreen
 import com.example.a2.ui.insights.PromptSettingsScreen
 import com.example.a2.ui.link.DesktopLinkScreen
+import com.example.a2.ui.menu.SETTINGS_PANEL_SHARE
+import com.example.a2.ui.menu.SidePanel
 import com.example.a2.ui.settings.SettingsScreen
 import com.example.a2.ui.voice.AskMimiScreen
 import com.example.a2.ui.theme.DevId
@@ -73,6 +87,7 @@ sealed class Screen(val route: String, val label: String) {
     data object Calendar : Screen("calendar", "Calendar")
     data object Gym : Screen("gym", "Gym")
     data object Dreams : Screen("dreams", "Dreams")
+    data object Life : Screen("life", "Life")
     data object RecordDream : Screen("record_dream/{dreamId}/{defaultDateEpochDay}", "Record Dream") {
         /** [dreamId] 0 means "create new" — same id=0 convention used throughout this app's Room
          * entities. [defaultDateEpochDay] only matters for a new dream; editing an existing one
@@ -93,16 +108,15 @@ sealed class Screen(val route: String, val label: String) {
     data object GymWorkoutHistory : Screen("gym_workout_history", "Workout History")
     data object GymSettings : Screen("gym_settings", "Gym Settings")
     data object GymDailyMobility : Screen("gym_daily_mobility", "Daily Mobility")
-    data object Settings : Screen("settings", "Settings")
     data object DesktopLink : Screen("desktop_link", "Desktop link")
-    data object AskMimi : Screen("ask_mimi", "Ask Mimi")
+    data object AskMimi : Screen("ask_mimi", "Ask ME")
 }
 
-/** Just the three primary destinations live in the bottom bar. Manage Habits is reachable only via
+/** Just the four primary destinations live in the bottom bar (Life since 2026-12-14: the year and the months of a life, which used to open from the Calendar's date). Manage Habits is reachable only via
  * the Calendar page's ☰ menu (see AppMenuDrawerContent) — same for Copy Prompt and Prompt
  * Settings, which are actions/settings rather than pages. Dreams has no sub-pages of its own (its
  * Add/Edit/Details are all popups over Dreams Home), so it needs no menu at all. */
-private val tabs = listOf(Screen.Calendar, Screen.Gym, Screen.Dreams)
+private val tabs = listOf(Screen.Calendar, Screen.Gym, Screen.Dreams, Screen.Life)
 
 /** [openLogHabitSignal] is MainActivity's incrementing "the daily notification's + action was
  * tapped" signal — see MainActivity.EXTRA_OPEN_LOG_HABIT. Any non-zero change navigates back to
@@ -112,12 +126,15 @@ private val tabs = listOf(Screen.Calendar, Screen.Gym, Screen.Dreams)
 @Composable
 fun AppRoot(openLogHabitSignal: Int = 0, askMimiSignal: Int = 0) {
     val navController = rememberNavController()
-    var showBottomBar by remember { mutableStateOf(true) }
-    // Whether the Ask Mimi page should open the microphone as it appears: the Ask Mimi icon (and "Hey Google, open Ask Mimi") raise askMimiSignal; the page says when it has done it.
+    // Settings is a panel over the left half of the screen, the page still there beside it (2026-12-16): no page of its own any more.
+    val settingsPanel = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    // Whether the Ask ME page should open the microphone as it appears: the Ask ME icon (and "Hey Google, open Ask ME") raise askMimiSignal; the page says when it has done it.
     var askMimiListen by remember { mutableStateOf(false) }
 
     LaunchedEffect(askMimiSignal) {
         if (askMimiSignal > 0) {
+            launch { settingsPanel.close() } // beside the navigation, so that isn't held back a frame
             askMimiListen = true
             navController.navigate(Screen.AskMimi.route) { launchSingleTop = true }
         }
@@ -125,6 +142,7 @@ fun AppRoot(openLogHabitSignal: Int = 0, askMimiSignal: Int = 0) {
 
     LaunchedEffect(openLogHabitSignal) {
         if (openLogHabitSignal > 0) {
+            launch { settingsPanel.close() }
             navController.navigate(Screen.Calendar.route) {
                 popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
                 launchSingleTop = true
@@ -132,12 +150,33 @@ fun AppRoot(openLogHabitSignal: Int = 0, askMimiSignal: Int = 0) {
         }
     }
 
-    Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                GlassBottomBar(navController = navController)
+    SidePanel(
+        state = settingsPanel,
+        share = SETTINGS_PANEL_SHARE,
+        panel = { width ->
+            val shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+            ModalDrawerSheet(
+                drawerState = settingsPanel,
+                drawerShape = shape,
+                drawerContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                drawerContentColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.width(width).border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), shape),
+            ) {
+                // Drawn only while it is out (or on its way), so nothing of it sits off the edge of the other pages.
+                if (settingsPanel.currentValue != DrawerValue.Closed || settingsPanel.targetValue != DrawerValue.Closed) {
+                    SettingsScreen(
+                        onBack = { scope.launch { settingsPanel.close() } },
+                        onOpenAskMimi = {
+                            scope.launch { settingsPanel.close() }
+                            navController.navigate(Screen.AskMimi.route) { launchSingleTop = true }
+                        },
+                    )
+                }
             }
         },
+    ) {
+    Scaffold(
+        bottomBar = { GlassBottomBar(navController = navController) },
     ) { innerPadding ->
         NavHost(
             navController = navController,
@@ -147,10 +186,9 @@ fun AppRoot(openLogHabitSignal: Int = 0, askMimiSignal: Int = 0) {
             composable(Screen.Calendar.route) {
                 CalendarScreen(
                     openLogHabitSignal = openLogHabitSignal,
-                    onFullScreenChange = { fullScreen -> showBottomBar = !fullScreen },
                     onNavigateToManageHabits = { navController.navigate(Screen.ManageHabits.route) },
                     // (The Prompt Settings page, Screen.PromptSettings, is kept below but the menu no longer opens it — the Copy data menu lost that row on 2026-12-01.)
-                    onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                    onNavigateToSettings = { scope.launch { settingsPanel.open() } },
                     onNavigateToGym = {
                         // Same reset-to-home semantics as tapping the bottom-nav Gym tab (see
                         // GlassBottomBar) — the menu's Gym entry is just another way in, not a
@@ -164,8 +202,10 @@ fun AppRoot(openLogHabitSignal: Int = 0, askMimiSignal: Int = 0) {
                     onNavigateToDesktopLink = { navController.navigate(Screen.DesktopLink.route) },
                 )
             }
-            composable(Screen.Settings.route) {
-                SettingsScreen(onBack = { navController.popBackStack() }, onOpenAskMimi = { navController.navigate(Screen.AskMimi.route) { launchSingleTop = true } })
+            composable(Screen.Life.route) { entry ->
+                // The same ViewModel as the Calendar's (it is the first page and stays under every tab), so the year table and the habits are the ones already loaded.
+                val calendar = remember(entry) { navController.getBackStackEntry(Screen.Calendar.route) }
+                LifeScreen(viewModel = viewModel<CalendarViewModel>(calendar))
             }
             composable(Screen.Gym.route) {
                 GymHomeScreen(
@@ -245,6 +285,7 @@ fun AppRoot(openLogHabitSignal: Int = 0, askMimiSignal: Int = 0) {
                 AskMimiScreen(listen = askMimiListen, onListenHandled = { askMimiListen = false }, onBack = { navController.popBackStack() })
             }
         }
+    }
     }
 }
 
@@ -354,5 +395,6 @@ private fun iconFor(screen: Screen, selected: Boolean): ImageVector = when (scre
     is Screen.Calendar -> if (selected) Filled.CalendarMonth else Outlined.CalendarMonth
     is Screen.Gym -> if (selected) Filled.FitnessCenter else Outlined.FitnessCenter
     is Screen.Dreams -> if (selected) Filled.Bedtime else Outlined.Bedtime
+    is Screen.Life -> if (selected) Filled.HourglassTop else Outlined.HourglassTop
     else -> Filled.CalendarMonth
 }

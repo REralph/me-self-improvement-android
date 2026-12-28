@@ -14,8 +14,8 @@ private const val PREFS_NAME = "developer_settings"
 private const val KEY_DEVELOPER_MODE = "developer_mode_enabled"
 private const val KEY_DEVELOPER_MODE_SINCE = "developer_mode_enabled_at"
 
-/** How long Developer Mode stays on once it has been switched on: two hours, then it switches itself off. */
-const val DEVELOPER_MODE_LIFETIME_MS: Long = 2L * 60 * 60 * 1000
+/** How long Developer Mode stays on once it has been switched on: ten seconds (2026-12-13; two hours before), enough to read the numbers, then it switches itself off. */
+const val DEVELOPER_MODE_LIFETIME_MS: Long = 10_000L
 
 /** Where the switch and the moment it was turned on are kept between runs; a fake one keeps them in memory for the unit tests. */
 interface DeveloperSettingsStorage {
@@ -30,8 +30,8 @@ interface DeveloperSettingsStorage {
  * Calendar's and Gym's), the Settings screen, and every DevId() call site across the app share
  * the same live, persisted value.
  *
- * Developer Mode switches itself off two hours after it was switched on ([DEVELOPER_MODE_LIFETIME_MS]),
- * by the wall clock: a run that starts after the two hours have passed finds it off, and while the app
+ * Developer Mode switches itself off ten seconds after it was switched on ([DEVELOPER_MODE_LIFETIME_MS]),
+ * by the wall clock: a run that starts after that has passed finds it off, and while the app
  * is running [watch] (and the app coming back to the front, see [expireIfDue]) turns it off the moment
  * the time is up, so the red labels disappear by themselves. */
 class DeveloperSettingsRepository internal constructor(
@@ -45,7 +45,7 @@ class DeveloperSettingsRepository internal constructor(
         if (storage.enabled()) {
             val since = storage.enabledAt()
             when {
-                // Switched on before the two-hour rule existed: the two hours start now.
+                // Switched on before the rule existed: its time starts now.
                 since <= 0L -> {
                     storage.save(true, clock())
                     _developerModeEnabled.value = true
@@ -62,7 +62,7 @@ class DeveloperSettingsRepository internal constructor(
         _developerModeEnabled.value = enabled
     }
 
-    /** Switches Developer Mode off if its two hours are up. Returns true when it did. */
+    /** Switches Developer Mode off if its time is up. Returns true when it did. */
     @Synchronized
     fun expireIfDue(): Boolean {
         if (!_developerModeEnabled.value) return false
@@ -79,8 +79,8 @@ class DeveloperSettingsRepository internal constructor(
     }
 
     /**
-     * Keeps checking the time while Developer Mode is on, so it goes off by itself when the two hours
-     * are up even though the app never closed. Checks at most [pollMs] apart (the wall clock, not the
+     * Keeps checking the time while Developer Mode is on, so it goes off by itself when its time
+     * is up even though the app never closed. Checks at most [pollMs] apart (the wall clock, not the
      * coroutine delay, decides — a phone that slept through the time switches it off on waking).
      */
     fun watch(scope: CoroutineScope, pollMs: Long = 30_000L) {
@@ -96,7 +96,7 @@ class DeveloperSettingsRepository internal constructor(
     }
 
     companion object {
-        /** Two hours up, or the clock was set back to before it was switched on (then it can't be trusted to ever run out). */
+        /** Time up, or the clock was set back to before it was switched on (then it can't be trusted to ever run out). */
         internal fun isExpired(enabledAt: Long, now: Long): Boolean =
             enabledAt <= 0L || now < enabledAt || now - enabledAt >= DEVELOPER_MODE_LIFETIME_MS
 

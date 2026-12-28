@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Takes the place of Fourth Better, the rota app ME reads work times from, while the pictures are taken. -->
+        <provider
+            android:name="com.example.a2.SampleShifts"
+            android:authorities="com.fourthbetter.shifts"
+            android:exported="true" />
+    </application>
+</manifest>

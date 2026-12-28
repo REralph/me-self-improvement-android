@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import com.example.a2.care.CareRepository
 import com.example.a2.care.CareState
 import com.example.a2.care.SeasonalUv
+import com.example.a2.care.UvForecastRepository
+import com.example.a2.care.UvLookup
+import com.example.a2.care.withoutProducts
 import com.example.a2.care.planRoutine
 import com.example.a2.data.CustomHabit
 import com.example.a2.data.WorkSchedule
@@ -39,8 +42,10 @@ import com.example.a2.ui.vitality.VitalityBonusDialog
 import com.example.a2.ui.vitality.VitalityHabitsDialog
 import com.example.a2.ui.vitality.VitalityPointsDialog
 import com.example.a2.ui.vitality.VitalityView
+import com.example.a2.data.HabitDisplayValue
 import com.example.a2.vitality.BONUS_POINTS
 import com.example.a2.vitality.BonusNeed
+import com.example.a2.vitality.CountHabit
 import com.example.a2.vitality.DayVitality
 import com.example.a2.vitality.SCORE_MAX_DAYS
 import com.example.a2.vitality.VITALITY_DAYS
@@ -56,6 +61,7 @@ import com.example.a2.vitality.withHabitPoints
 import com.example.a2.vitality.bonusNextDue
 import com.example.a2.vitality.bonusWhenIn
 import com.example.a2.vitality.choresRecord
+import com.example.a2.vitality.countRows
 import com.example.a2.vitality.doneNames
 import com.example.a2.vitality.dosePointsOf
 import com.example.a2.vitality.facts
@@ -70,6 +76,7 @@ import com.example.a2.vitality.skinStateOn
 import com.example.a2.vitality.supplementNote
 import com.example.a2.vitality.ChoreDone
 import com.example.a2.vitality.ScoredHabit
+import com.example.a2.vitality.breakDaysOf
 import com.example.a2.vitality.choreBonusByDay
 import com.example.a2.vitality.gymPointsOn
 import com.example.a2.vitality.habitPointsByDay
@@ -116,11 +123,13 @@ internal fun buildVitalityRecord(
     history: List<UpcomingHistoryEntry>,
     settings: VitalityState,
     worth: Map<Long, Int>,
+    // The sun the evening plan goes by (the forecast the card shows; the seasonal estimate when there is none).
+    uv: UvLookup = SeasonalUv,
 ): List<DayVitality> {
     val skin = care.skin
     val windowDays = recordWindowDays(today, care)
     val work = workSchedule.forCare()
-    val skinPlan = planRoutine(today, skin.startedOn, 0, skin.log, work, SeasonalUv, skin.confirmFrom).associateBy { it.date }
+    val skinPlan = planRoutine(today, skin.startedOn, 0, skin.log, work, uv, skin.confirmFrom).withoutProducts(skin.removed).associateBy { it.date }
     val badIds = worth.filterValues { it < 0 }.keys
     val goodIds = worth.filterValues { it > 0 }.keys
     val badDays = badHabitDays(habits, recordedDates, badIds, today, windowDays)
@@ -128,7 +137,7 @@ internal fun buildVitalityRecord(
     val worthByName = habits.filter { (worth[it.id] ?: 0) != 0 }.associate { "${it.emoji} ${it.name}" to worth.getValue(it.id) }
     val chores = choresRecord(today, upcoming, history, windowDays)
     // Consistency (2026-11-27): what each habit logged on a day was worth THAT day — more the more often it was done in the week before — and the same for a gym day and for the repeating things done on time.
-    val scored = habits.filter { !it.isStreakHabit }.map { ScoredHabit(it.id, "${it.emoji} ${it.name}", worth[it.id] ?: 0) }
+    val scored = habits.filter { !it.isStreakHabit }.map { ScoredHabit(it.id, "${it.emoji} ${it.name}", worth[it.id] ?: 0, breakDaysOf(it.id, it.name, settings.breaks)) }
     val perDayPoints = habitPointsByDay(scored, recordedDates, today, windowDays)
     // Streak (2026-12-01): the streak habit's days earn more the longer the run goes on (2, 4, 6, 8, then 10 a day); a day with a bad habit on it isn't Streak, so it starts again.
     val streakHabit = habits.firstOrNull { it.isStreakHabit }
@@ -169,10 +178,11 @@ internal fun rememberVitalityRecord(
     val care by careRepository.state.collectAsState()
     val settings by repository.state.collectAsState()
     val trained = trainedDays()
+    val sun by remember { UvForecastRepository.getInstance(context) }.days.collectAsState()
     val worth = remember(settings, habits) { habitWorth(habits, settings) }
     // The keys are what the record is made from: choosing a stretch under the score changes the settings too, and must not work the whole record out again.
-    return remember(today, workSchedule, habits, recordedDates, upcoming, history, care, trained, worth, settings.bonus, settings.points) {
-        buildVitalityRecord(today, workSchedule, care, trained, habits, recordedDates, upcoming, history, settings, worth)
+    return remember(today, workSchedule, habits, recordedDates, upcoming, history, care, trained, worth, settings.bonus, settings.points, sun) {
+        buildVitalityRecord(today, workSchedule, care, trained, habits, recordedDates, upcoming, history, settings, worth, sun.lookup(System.currentTimeMillis()))
     }
 }
 
@@ -191,6 +201,9 @@ fun VitalityCard(
     upcoming: List<UpcomingItem>,
     // The record, worked out by the Calendar (see [rememberVitalityRecord]): the card draws the last 60 days of it as squares and reads the score over the whole of it.
     record: List<DayVitality>,
+    // For the counts box at the top: each habit's recorded days and how many days in a row the streak habit is on.
+    recordedDates: Map<Long, List<LocalDate>>,
+    streakDays: Int,
     onPick: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -204,6 +217,11 @@ fun VitalityCard(
     // What each habit is worth (signed: a bad habit's cost is negative): a habit worth 0 isn't scored.
     val worth = remember(settings, habits) { habitWorth(habits, settings) }
     val days = remember(record) { record.takeLast(VITALITY_DAYS) }
+    // The counts box at the top (2026-12-22): how long since each habit was done.
+    val counts = remember(today, habits, recordedDates, streakDays, trained, settings.rotationLimits) {
+        val rows = habits.sortedWith(compareBy({ it.sortOrder }, { it.id })).map { CountHabit(it.id, it.name, it.emoji, it.isStreakHabit, it.showInInformation, HabitDisplayValue.TOTAL in it.displayValues, it.totalPeriodMonths) }
+        countRows(today, rows, recordedDates, streakDays, trained, settings.rotationLimits, breaks = settings.breaks)
+    }
     var moreOpen by remember { mutableStateOf(false) } // "More information" is closed until it is opened
     // The level the card shows this visit: it opens as the user chose in its settings, and the arrow steps through the three (not kept: the choice in the settings is).
     val openLevel = settings.openLevel()
@@ -260,6 +278,8 @@ fun VitalityCard(
                 record = record,
                 period = settings.openPeriod(),
                 onPeriod = repository::choosePeriod,
+                streakLabel = habits.firstOrNull { it.isStreakHabit }?.let { "${it.emoji} ${it.name}" },
+                counts = counts,
             )
         }
         if (explaining) VitalityPointsDialog(onClose = { explaining = false })
@@ -271,6 +291,8 @@ fun VitalityCard(
                 onClose = { choosing = false },
                 level = openLevel,
                 onLevel = repository::chooseLevel,
+                rotationLimits = settings.rotationLimits,
+                onRotationLimit = repository::setRotationLimit,
             )
         }
         if (managing) {

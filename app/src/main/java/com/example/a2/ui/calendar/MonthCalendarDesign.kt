@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -23,18 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.a2.ui.theme.SELECT_FILL_ALPHA
 import com.example.a2.ui.theme.habitNeon
-import com.example.a2.ui.theme.neonGlow
-import com.example.a2.ui.theme.neonLine
 import com.example.a2.ui.theme.refId
 import com.example.a2.ui.theme.selectedDay
 import com.example.a2.ui.theme.todayRestSize
-import com.example.a2.ui.theme.todayWhiteGlow
-import com.example.a2.ui.theme.todayWhiteTube
 import com.example.a2.vitality.CellPoints
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
-import androidx.compose.ui.Alignment
 
 // The Calendar's month grid, in the style of the Fourth Better app's calendar — rounded day cells, the day number at the top and the work times underneath — but in a2's own colours (everything here comes from
 // MaterialTheme, nothing is hard-coded). Takes plain values only, so it knows nothing about habits, events or Fourth Better: CalendarScreen turns those into habit colours and [CellWork]. What is written inside a
@@ -63,72 +59,72 @@ internal fun CalendarWeekdayRow() {
     }
 }
 
-/** Whether today's frame is white: it is when the day has a habit colour (so it cannot be lost among them), red when it has none — the desktop's rule. */
-internal fun whiteTodayFrame(isToday: Boolean, habitColors: List<Color>): Boolean = isToday && habitColors.isNotEmpty()
-
 /**
  * One day. The day number at the top left, the day's task and event emoji at the top right and, under the number, the shift's start (in the accent colour) and end (dimmer) — or a small OFF on a day known to be off
  * (see [DayCellBody]). The day's habits are two lines of neon down its left and right edges in the habit colours ([habitColors]; see ui/theme/HabitNeon.kt) — they replaced the dots (2026-11-27) as on the desktop.
  *
- * The selected day RISES (2026-11-28): its box lifts a little and a soft white light comes up round it, from under the box (see ui/theme/SelectedDay.kt) — it is no longer filled in blue and outlined; its fill is a faint white.
- * Today wears a neon frame — red, or a thin white line round the edge when the day has a habit colour — with its number in the accent colour; a day with a shift gets a faint card tint. The [flash] is the brief highlight the
- * Today button plays on today's cell.
+ * A lit day RISES (2026-11-28): its box lifts a little and a soft white light comes up round it, from under the box (see ui/theme/SelectedDay.kt) — it is no longer filled in blue and outlined; its fill is a faint white.
+ * How much of that light the box has is [light] (ui/theme/DayLight.kt): on today while today is picked; pick another day and it flies there, lighting that box in full with a white neon glow ([neon]), today keeping a
+ * little less. Today
+ * has its number in the accent colour, and from midnight to 6 a.m. the day just left keeps a fainter light of its own. A day with a shift gets a faint card tint. The [flash] is the brief highlight the Today button
+ * plays on today's cell.
  */
 @Composable
 internal fun CalendarDayCell(
     day: Int,
-    isSelected: Boolean,
     isToday: Boolean,
+    // How much of the white light this box has, 0 to 1 (DayLight.kt): today's, the day picked's, and the day just left in the small hours (under half).
+    light: Float,
     flash: Boolean,
     habitColors: List<Color>,
     work: CellWork?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     emojis: List<DayEmoji> = emptyList(),
-    // The day the 👾 countdown goes to (2026-11-29): the 👾 lands in its bottom corner and the cell is ringed in green neon.
+    // The day the 👾 countdown goes to (2026-11-29): the 👾 lands in its bottom corner, glowing purple, with a purple light inside the whole box (12-09; it was a green ring round it).
     dayOffMarker: Boolean = false,
     // What the day banked and fell short of (2026-11-30): "+85" in green and "−15" in red at the cell's top right; null for a day with no record (before ticking began, or still to come).
     points: CellPoints? = null,
     // Which edges of the cell face the white month line (see monthLineEdges): those sides of the cell are a little smaller, so the line has air on both sides (2026-12-01).
     monthLine: MonthLineEdges = MonthLineEdges(),
+    // The Calendar page's month is low (CalendarSquish.kt, 2026-12-22): a lower cell and less room beside the month line. [compact] (number and points only) is not used by the page.
+    height: Dp = CalendarCellHeight,
+    lineMargin: Dp = MONTH_LINE_MARGIN_DP.dp,
+    compact: Boolean = false,
+    // How strong the white neon glow of a picked day is on this box, 0 to 1 (2026-12-16).
+    neon: Float = 0f,
+    // The day just left, in the small hours (2026-12-21): its light is the fainter kind that is strongest at the right-hand edge, next to today, and fades off to the left (ui/theme/SelectedDay.kt).
+    trailing: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(8.dp)
-    val fill = when {
-        isSelected -> Color.White.copy(alpha = SELECT_FILL_ALPHA)
-        flash -> colors.tertiary.copy(alpha = 0.45f)
-        work?.hasShift == true -> colors.onSurface.copy(alpha = 0.06f)
-        else -> Color.Transparent
-    }
-    val background by animateColorAsState(fill, animationSpec = tween(500), label = "dayCellFill")
-    val white = whiteTodayFrame(isToday, habitColors)
+    // The more of the light a box has, the more it rises and the whiter its fill. The light's own move eases it (DayLight.kt), so the fill follows it straight; only the Today button's flash fades by itself.
+    val lit = light > 0.001f
+    val plain = if (work?.hasShift == true) colors.onSurface.copy(alpha = 0.06f) else Color.Transparent
+    val fill = if (lit) Color.White.copy(alpha = plain.alpha + (SELECT_FILL_ALPHA - plain.alpha) * light) else plain
+    val flashFill by animateColorAsState(if (flash) colors.tertiary.copy(alpha = 0.45f) else Color.Transparent, animationSpec = tween(500), label = "dayCellFlash")
 
     Box(
         modifier = modifier
             .padding(
-                start = 1.5.dp + (if (monthLine.start) MONTH_LINE_MARGIN_DP.dp else 0.dp), top = 1.5.dp + (if (monthLine.top) MONTH_LINE_MARGIN_DP.dp else 0.dp),
-                end = 1.5.dp + (if (monthLine.end) MONTH_LINE_MARGIN_DP.dp else 0.dp), bottom = 1.5.dp + (if (monthLine.bottom) MONTH_LINE_MARGIN_DP.dp else 0.dp),
+                start = 1.5.dp + (if (monthLine.start) lineMargin else 0.dp), top = 1.5.dp + (if (monthLine.top) lineMargin else 0.dp),
+                end = 1.5.dp + (if (monthLine.end) lineMargin else 0.dp), bottom = 1.5.dp + (if (monthLine.bottom) lineMargin else 0.dp),
             )
-            .height(CalendarCellHeight)
+            .height(height)
             // Today's cell is always a little bigger than the others.
             .todayRestSize(isToday)
-            // The selected day rises a very little (the cells are 3 dp apart: 1.5 dp of padding each) and its white light comes up inside it: first, so that everything on the cell goes up with it.
-            .selectedDay(isSelected, corner = 8.dp, gap = 3.dp)
-            // The neon glow spills a little outside the cell, so it is drawn before the clip.
-            .neonGlow(8.dp, enabled = isToday && !white)
-            .todayWhiteGlow(8.dp, enabled = white)
-            // The day the countdown goes to has a green ring (today keeps its own frame: the 👾 alone marks it).
-            .dayOffGlow(8.dp, enabled = dayOffMarker && !isToday)
+            // A lit day (today, and the day picked) rises a very little (the cells are 3 dp apart: 1.5 dp of padding each) and its white light comes up inside it: first, so that everything on the cell goes up with it.
+            .selectedDay(lit, corner = 8.dp, gap = 3.dp, fade = light, neon = neon, trailing = trailing)
             .clip(shape)
-            .background(background)
-            // The habit lines sit inside the cell, a little further in on today's (its white frame goes round the very edge) so they never run into it.
-            .habitNeon(habitColors, corner = 8.dp, inset = if (white) 2.dp else 0.dp)
-            .neonLine(8.dp, enabled = isToday && !white)
-            .todayWhiteTube(8.dp, enabled = white)
+            // (The day just left is whiter towards its right-hand side only, like its light.)
+            .then(if (trailing) Modifier.background(Brush.horizontalGradient(listOf(plain, fill))) else Modifier.background(fill))
+            .background(flashFill)
+            // The day the countdown goes to has a purple light inside its box.
+            .dayOffGlow(8.dp, enabled = dayOffMarker)
+            .habitNeon(habitColors, corner = 8.dp)
             .clickable(onClick = onClick)
             .refId("0.1.9"),
     ) {
-        DayCellBody(day = day, isToday = isToday, work = work, emojis = emojis, points = points)
-        if (dayOffMarker) DayOffMarker(Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 2.dp))
+        DayCellBody(day = day, isToday = isToday, work = work, emojis = emojis, points = points, compact = compact, dayOffMarker = dayOffMarker)
     }
 }

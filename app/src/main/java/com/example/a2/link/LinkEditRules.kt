@@ -33,7 +33,7 @@ fun decideHabitEdit(habits: List<CustomHabit>, edit: LinkHabitEdit): HabitEditDe
     val habit = habits.firstOrNull { it.id == edit.habitId }
         ?: return HabitEditDecision.Refuse("That habit is no longer on the phone. Sync, then try again.")
     if (habit.isStreakHabit) {
-        return HabitEditDecision.Refuse("${habit.name} is worked out automatically from your other habits, so it can't be recorded by hand.")
+        return HabitEditDecision.Refuse("${habit.emoji} is worked out automatically from your other habits, so it can't be recorded by hand.")
     }
     if (!saneDay(edit.dateEpochDay)) return HabitEditDecision.Refuse("That date is out of range.")
     return HabitEditDecision.Apply(habit, edit.logged)

@@ -23,7 +23,7 @@ class CalendarPointsWiringTest {
         assertTrue("the week rows are given the points", "dayPoints = dayPoints," in screen && "dayPoints: Map<LocalDate, CellPoints?>," in screen)
         assertTrue("and each cell gets its own day's", "points = dayPoints[date]," in screen)
         assertTrue("the cell hands them to its body", "points = points" in cell && "points: CellPoints? = null," in cell)
-        assertTrue("which draws them", "if (points != null) CellPointsLabel(points, pointsModifier)" in body)
+        assertTrue("which draws them", "if (points != null) CellPointsLabel(points, Modifier.padding(end = pointsEnd).then(pointsModifier), unit = !narrow)" in body)
     }
 
     @Test fun theCardDrawsTheRecordItIsGivenAndDoesNotBuildItsOwn() {
@@ -32,6 +32,12 @@ class CalendarPointsWiringTest {
         assertTrue("it never builds one", "buildVitalityRecord(" !in function && "vitalityRecord(" !in function && "rememberVitalityRecord(" !in function)
         assertTrue("it hands the whole record, the stretch chosen and what choosing one does to the view", "record = record," in function && "period = settings.openPeriod()," in function && "onPeriod = repository::choosePeriod," in function)
         assertTrue("the squares are the last 60 days of it", "record.takeLast(VITALITY_DAYS)" in function)
+    }
+
+    @Test fun theCardIsGivenWhatTheCountsBoxNeeds() {
+        val call = screen.substringAfter("VitalityCard(").substringBefore("onPick =")
+        assertTrue("each habit's recorded days: $call", "recordedDates = recordedDatesPerHabit," in call)
+        assertTrue("and the streak habit's run: $call", "streakDays = " in call)
     }
 
     @Test fun choosingAStretchDoesNotWorkTheWholeRecordOutAgain() {

@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.a2.data.LifeSettingsRepository
 import com.example.a2.ui.theme.DevId
+import com.example.a2.ui.theme.GlassButton
+import com.example.a2.ui.theme.refId
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -66,18 +69,19 @@ private val yearLabelWidth = 34.dp
 private val topStripHeight = 24.dp
 
 /**
- * "Life in Months" (page 0.21) — an estimated 80-year life as 960 monthly circles, one row per year
- * of age (12 per row, age 0 first), measured from the user's own date of birth. Reached from Month
- * Overview (0.7) by tapping it — see CalendarScreen. The month-counting rules (boundaries, short
+ * "Life in Months" (page 0.21) — an estimated 80-year life as monthly circles, one row per year
+ * of age (12 per row, age 0 first), measured from the user's own date of birth. The first 40 years are
+ * on show until the button in the top strip asks for all 80 (2026-12-13). It is the second page of
+ * the Life tab, beside Month Overview (0.7) — see LifeScreen.kt. The month-counting rules (boundaries, short
  * months, leap years, over-80) are documented on [LifeProgress]; this screen is only the view.
  *
  * Deliberately all grid: no header, no information panel — just one slim strip at the top (the
- * progress percentage and a tiny edit-date-of-birth pencil), and the rows sized so that on a normal
- * phone all 80 years are on screen at once ([lifeRowHeightDp]).
+ * progress percentage, the 40 / 80 button and a tiny edit-date-of-birth pencil), and the rows sized so
+ * that on a normal phone every year on show is on screen at once ([lifeRowHeightDp]).
  *
  * Gestures — one screen, three jobs, kept apart by *how* you touch it:
- *  - **Tap anywhere** (grid, labels, empty space, the strip) exits via [onBack] — to the Main
- *    Calendar, not back to Month Overview (see CalendarScreen).
+ *  - **Tap anywhere** (grid, labels, empty space, the strip) goes back via [onBack] — to Month
+ *    Overview (a swipe does the same).
  *  - **Long-press a circle** shows that month (year/month and dates) in the top strip; long-press
  *    the same one again to clear it.
  *  - **Drag** scrolls (only needed on a very short screen); a drag is never mistaken for a tap.
@@ -100,6 +104,9 @@ fun LifeInMonthsScreen(onBack: () -> Unit) {
     // the empty state with a button, so nothing is ever assumed.
     var showPicker by remember { mutableStateOf(repository.dateOfBirth.value == null) }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    // The first 40 years until the button asks for all 80.
+    var whole by rememberSaveable { mutableStateOf(false) }
+    val years = if (whole) LIFE_YEARS else SHORT_LIFE_YEARS
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -126,7 +133,7 @@ fun LifeInMonthsScreen(onBack: () -> Unit) {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text(
-                    "Enter your date of birth to see your life as 960 months.",
+                    "Enter your date of birth to see your life in months.",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
@@ -134,7 +141,7 @@ fun LifeInMonthsScreen(onBack: () -> Unit) {
                     Text("Choose date of birth")
                 }
                 Text(
-                    "Tap anywhere else to go back.",
+                    "Tap anywhere else to go back to the year.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 20.dp),
@@ -142,11 +149,20 @@ fun LifeInMonthsScreen(onBack: () -> Unit) {
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
+                // How far along, of the years on show.
+                val span = years * MONTHS_PER_YEAR
                 TopStrip(
-                    text = selectedIndex?.let { lifeMonthLine(dob, it) } ?: String.format(Locale.getDefault(), "%.1f%%", progress.percent),
+                    text = selectedIndex?.let { lifeMonthLine(dob, it) }
+                        ?: String.format(Locale.getDefault(), "%.1f%% of %d", progress.monthsLived.coerceAtMost(span) * 100.0 / span, years),
+                    button = if (whole) "Show to 40" else "Extend to 80",
+                    onButton = {
+                        whole = !whole
+                        selectedIndex = null
+                    },
                     onEdit = { showPicker = true },
                 )
                 LifeGrid(
+                    years = years,
                     progress = progress,
                     selectedIndex = selectedIndex,
                     onSelect = { index -> selectedIndex = if (selectedIndex == index) null else index },
@@ -172,9 +188,9 @@ fun LifeInMonthsScreen(onBack: () -> Unit) {
     }
 }
 
-/** The page's only chrome: a small text (progress, or the long-pressed month) and a tiny pencil. */
+/** The page's only chrome: a small text (progress, or the long-pressed month), the 40 / 80 button and a tiny pencil. */
 @Composable
-private fun TopStrip(text: String, onEdit: () -> Unit) {
+private fun TopStrip(text: String, button: String, onButton: () -> Unit, onEdit: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().height(topStripHeight).padding(start = 10.dp),
         horizontalArrangement = Arrangement.End,
@@ -187,6 +203,7 @@ private fun TopStrip(text: String, onEdit: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
         )
+        GlassButton(button, modifier = Modifier.padding(start = 8.dp).refId("0.21.1"), height = 22.dp, onClick = onButton)
         // 12 dp pencil inside a 24 dp touch target — present, but barely there.
         Box(modifier = Modifier.size(topStripHeight).clickable(onClick = onEdit), contentAlignment = Alignment.Center) {
             Icon(
@@ -201,6 +218,7 @@ private fun TopStrip(text: String, onEdit: () -> Unit) {
 
 @Composable
 private fun LifeGrid(
+    years: Int,
     progress: LifeProgress,
     selectedIndex: Int?,
     onSelect: (Int) -> Unit,
@@ -209,9 +227,9 @@ private fun LifeGrid(
 ) {
     BoxWithConstraints(modifier = modifier) {
         // Just under the available height so rounding can never push the last row off the bottom.
-        val rowHeight = lifeRowHeightDp(maxHeight.value - 1f).dp
+        val rowHeight = lifeRowHeightDp(maxHeight.value - 1f, years = years).dp
         LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-            items(LIFE_YEARS) { year ->
+            items(years) { year ->
                 LifeYearRow(year, rowHeight, progress, selectedIndex, onSelect, onExit)
             }
         }

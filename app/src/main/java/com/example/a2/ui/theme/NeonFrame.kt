@@ -73,5 +73,3 @@ fun Modifier.neonLine(corner: Dp, enabled: Boolean = true): Modifier = if (!enab
         native.restoreToCount(layer)
     }
 }
-
-// (Today's WHITE frame, for a day that has a habit colour, is plain Compose drawing in HabitNeon.kt: todayWhiteGlow and todayWhiteTube.)

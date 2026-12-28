@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,9 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.a2.data.DeveloperSettingsRepository
 import com.example.a2.ui.theme.DevId
+import com.example.a2.ui.theme.MeLogo
 import com.example.a2.ui.theme.refId
 
 private const val EXPAND_ANIM_MS = 180
@@ -56,6 +60,8 @@ private const val EXPAND_ANIM_MS = 180
  */
 @Composable
 fun AppMenuDrawerContent(
+    drawerState: DrawerState,
+    width: Dp,
     onCopyPromptWithData: () -> Unit,
     onCopyData: () -> Unit,
     onEditPrompt: () -> Unit,
@@ -73,15 +79,18 @@ fun AppMenuDrawerContent(
     // own API (drawerContainerColor/border modifier) since it owns its slide-in animation and
     // scrim — not worth reimplementing that just to reuse GlassSurface directly.
     val drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+    // With the drawer's state, so Back closes it; at [width], so the page shows beside it (2026-12-16).
     ModalDrawerSheet(
+        drawerState = drawerState,
         drawerShape = drawerShape,
         drawerContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), drawerShape),
+        modifier = Modifier.width(width).border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), drawerShape),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             DevId("0.6", "Menu")
-            Text(text = "Menu", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+            // The app's name as its mark (2026-12-13).
+            MeLogo(Modifier.padding(bottom = 4.dp))
             HorizontalDivider()
 
             // Same global DeveloperSettingsRepository that Settings' own toggle reads from —

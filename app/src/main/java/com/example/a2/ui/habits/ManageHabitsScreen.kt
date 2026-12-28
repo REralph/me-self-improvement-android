@@ -175,12 +175,7 @@ private fun HabitRow(
                 .background(Color(habit.colorArgb)),
         )
         Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(text = "${habit.emoji} ${habit.name}", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = habit.nickname,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(text = habit.emoji, style = MaterialTheme.typography.bodyLarge)
         }
         if (habit.isStreakHabit) {
             Text(

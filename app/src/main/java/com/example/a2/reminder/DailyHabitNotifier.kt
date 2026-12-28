@@ -43,7 +43,7 @@ object DailyHabitNotifier {
 
     suspend fun postConfirmation(context: Context, loggedHabit: CustomHabit, active: Boolean) {
         val verb = if (active) "logged" else "removed"
-        post(context, contentText = "${loggedHabit.emoji} ${loggedHabit.name} $verb")
+        post(context, contentText = "${loggedHabit.emoji} $verb")
     }
 
     private suspend fun post(context: Context, contentText: String?) {

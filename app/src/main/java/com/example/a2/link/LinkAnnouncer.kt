@@ -23,6 +23,19 @@ class PhoneSubnet(val address: String, val prefix: Int) {
 
     /** The address that reaches every device on this network at once ("192.168.0.255" for 192.168.0.16/24). */
     val broadcast: String get() = intToIpv4((own ?: 0) or mask.inv())
+
+    /**
+     * The addresses another device on this network could have, for looking for the PC when none of the ones the phone knows answers (see LinkPusher): "192.168.0.1" to "192.168.0.254" except the phone's own
+     * for 192.168.0.16/24. A network bigger than that gives only the 254 addresses round the phone's own (the router puts home devices next to each other); a smaller one gives its own few.
+     */
+    fun otherHosts(): List<String> {
+        val mine = own ?: return emptyList()
+        if (mask == 0) return emptyList()
+        val wide = if (prefix < 24) -1 shl 8 else mask // never more than a /24
+        val network = mine and wide
+        val last = wide.inv()
+        return (1 until last).map { network or it }.filter { it != mine }.map(::intToIpv4)
+    }
 }
 
 /** "192.168.0.16" as a number, or null if it is not four numbers from 0 to 255. */

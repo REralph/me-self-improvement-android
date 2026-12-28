@@ -28,6 +28,12 @@ data class VitalityState(
     val habitSizes: Map<Long, Int> = emptyMap(),
     /** Which stretch the score is read over ([VitalityPeriod] by name); absent in older files, where it is the week. */
     val period: String? = null,
+    /** The days of its month each kind of the rotation may be done, by the kind's id, where it differs from the usual (see Rotation.kt). */
+    val rotationLimits: Map<String, Int> = emptyMap(),
+    /** The breaks chosen for habits, by habit id, in days (0: none); a habit that isn't here has its usual one (see Escalation.kt). */
+    val breaks: Map<Long, Int> = emptyMap(),
+    /** When each break was chosen (epoch milliseconds), so that of the phone's and the PC's choices the later one is kept. */
+    val breakStamps: Map<Long, Long> = emptyMap(),
 )
 
 /** Where the settings are kept between runs: one piece of text (a fake one in memory for the tests). */
@@ -103,6 +109,18 @@ fun VitalityState.withHabitPoints(habit: HabitFacts, signed: Int, habits: List<H
     return next.copy(habitSizes = if (kotlin.math.abs(v) == usual) next.habitSizes - habit.id else next.habitSizes + (habit.id to kotlin.math.abs(v)))
 }
 
+/** The settings with [kind] allowed on [value] days of its month (0 to a whole month); the usual number takes the choice back. */
+fun VitalityState.withRotationLimit(kind: RotationKind, value: Int): VitalityState {
+    val v = value.coerceIn(0, 31)
+    return copy(rotationLimits = if (v == kind.defaultLimit) rotationLimits - kind.id else rotationLimits + (kind.id to v))
+}
+
+/** The settings with the habit [habitId] given a break of [days] days (0: none), chosen at [atMillis]; a choice made later than that is kept (0: no time said, so it is taken). */
+fun VitalityState.withBreak(habitId: Long, days: Int, atMillis: Long): VitalityState {
+    if (atMillis > 0 && atMillis < (breakStamps[habitId] ?: 0L)) return this
+    return copy(breaks = breaks + (habitId to days.coerceIn(0, 3650)), breakStamps = breakStamps + (habitId to atMillis))
+}
+
 /** The settings with the bad habits set to [ids] (the list the user chose). */
 fun VitalityState.withBad(ids: Set<Long>): VitalityState = copy(bad = ids.sorted())
 
@@ -144,11 +162,18 @@ class VitalityRepository(private val storage: VitalityStorage) {
     /** Gives the supplement called [name] [value] points (0 to [MAX_DOSE_POINTS]); the usual value takes the choice back. */
     fun setPoints(name: String, value: Int) = change { s ->
         val v = value.coerceIn(0, MAX_DOSE_POINTS)
-        s.copy(points = if (v == (DEFAULT_DOSE_POINTS[name] ?: FALLBACK_DOSE_POINTS)) s.points - name else s.points + (name to v))
+        val others = s.points - listOfNotNull(name, RENAMED_DOSES[name]) // a value under the old name goes too
+        s.copy(points = if (v == (DEFAULT_DOSE_POINTS[name] ?: FALLBACK_DOSE_POINTS)) others else others + (name to v))
     }
 
     /** Puts every supplement back to its usual points. */
     fun useUsualPoints() = change { it.copy(points = emptyMap()) }
+
+    /** Lets [kind] of the rotation be done on [value] days of its month from now on. */
+    fun setRotationLimit(kind: RotationKind, value: Int) = change { it.withRotationLimit(kind, value) }
+
+    /** Gives the habit [habitId] a break of [days] days (0: none), chosen at [atMillis]. */
+    fun setBreak(habitId: Long, days: Int, atMillis: Long = System.currentTimeMillis()) = change { it.withBreak(habitId, days, atMillis) }
 
     /** Goes back to the default bad habits (the ones that break the streak). */
     fun useDefaultBad() = change { it.copy(bad = null, habitSizes = emptyMap()) }

@@ -47,8 +47,9 @@ class VitalityBonusLogicTest {
         assertEquals(70, day(taken = 1, missed = 1, bonus = listOf("🧖 Sauna", "💆 Massage")).score)
     }
 
-    @Test fun theScoreNeverGoesAboveAHundredWhateverTheBonusAndTheGym() {
-        assertEquals(100, day(taken = 4, bonus = listOf("🧖 Sauna", "💆 Massage"), gym = true).score)
+    @Test fun bonusThingsStayWithinAHundredAndTheGymGoesOnTop() {
+        assertEquals(100, day(taken = 4, bonus = listOf("🧖 Sauna", "💆 Massage")).score)
+        assertEquals(110, day(taken = 4, bonus = listOf("🧖 Sauna", "💆 Massage"), gym = true).score)
     }
 
     @Test fun theBonusAddsToTheGymAndTheBadHabitsTakeAway() {

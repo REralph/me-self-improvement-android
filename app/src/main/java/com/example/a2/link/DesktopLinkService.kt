@@ -87,7 +87,7 @@ class DesktopLinkService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Mimi")
+            .setContentTitle("ME")
             .setContentIntent(open)
             .setOngoing(true)
             .setSilent(true)
@@ -113,7 +113,7 @@ class DesktopLinkService : Service() {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Desktop link (hidden)", NotificationManager.IMPORTANCE_NONE).apply {
-                    description = "Keeps the link to the Mimi desktop app available. Nothing is shown."
+                    description = "Keeps the link to the ME desktop app available. Nothing is shown."
                     setSound(null, null)
                     enableVibration(false)
                     setShowBadge(false)

@@ -33,9 +33,9 @@ private val historyDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 /**
  * The To do box (page 0.3, DevId 0.14; it was called "Upcoming", then "Tasks"; since 2026-12-01 it is the whole width of the page, the Skin care box under it) — Tasks and Events merged into one chronological "what do I need to do or what's coming up" list (see
- * [UpcomingItem]/[visibleUpcomingItems]) that reads as a compact list: the emoji, the title with how far off it is under it, and a tick (see [TasksHalf]). The "+" beside the title opens a small Event/Task choice
- * (reusing the existing creation dialogs — nothing new is created here). Since 2026-11-27 it has no History drop-down, no "Manage Tasks" button and no Calendar History button: a task or event is changed by pressing
- * its row, and what has been done is on the Vitality card.
+ * [UpcomingItem]/[visibleUpcomingItems]) that reads as a compact list: the emoji, the title with how far off it is beside it, and a tick (see [TasksHalf]). The button at the top right (✎＋) opens a small menu: add
+ * (the Event/Task choice, reusing the existing creation dialogs — nothing new is created here) or when the repeating things show up. A task or event is changed by pressing its row, and what has been done is on the
+ * Vitality card.
  */
 @Composable
 internal fun UpcomingSection(
@@ -50,11 +50,8 @@ internal fun UpcomingSection(
     extras: CalendarExtras = CalendarExtras(),
     doneDay: LocalDate = today,
     modifier: Modifier = Modifier,
-    // The pencil at the right of the heading (which things keep reminding and from how many days), and the bottom row: the repeating things as emoji to press, and a + for an event.
+    // "When recurring things show up", in the menu of the button at the top right: which things keep reminding, and from how many days.
     onEditReminders: (() -> Unit)? = null,
-    chores: List<JournalChoreView> = emptyList(),
-    onChore: (String) -> Unit = {},
-    onAddEventBottom: (() -> Unit)? = null,
 ) {
     var showAddChooser by remember { mutableStateOf(false) }
     val rows = items.map { item ->
@@ -75,9 +72,6 @@ internal fun UpcomingSection(
             onRowClick = { key -> items.firstOrNull { it.id == key }?.let(onItemClick) },
             onTick = { key -> items.firstOrNull { it.id == key }?.let(onComplete) },
             onEdit = onEditReminders,
-            chores = chores,
-            onChore = onChore,
-            onAddEvent = onAddEventBottom,
         )
     }
 

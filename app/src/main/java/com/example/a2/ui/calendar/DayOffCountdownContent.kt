@@ -1,43 +1,53 @@
 package com.example.a2.ui.calendar
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.wrapContentSize
+import com.example.a2.ui.theme.NeonWordButton
+import com.example.a2.ui.theme.neonWordStyle
+import com.example.a2.ui.theme.emojiGlow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -47,13 +57,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.LocalTime
 
-// The 👾 countdown: the section it drops down — a card with the time left and a button at its side to pick a day of your own, which drops down a month calendar to choose it on and a box to type the
-// time in. Since 2026-11-29 it is shown by the chip on the Habits section (DayOffChip.kt), not by a button in the Calendar's top row. Only Compose and Material3 here (no Android classes, no app theme), so the
+// The 👾 countdown: the section it drops down — a card with the time left and, under it, the words that pick how it counts: Pick date drops down a month calendar to choose a day on, and the time is typed
+// over its own words. It is shown by the 👾 beside the phone in the Calendar's top row. Only Compose and Material3 here (no Android classes, no app theme), so the
 // desktop project can compile this very file and draw it at phone size — see its DayOffCountdownContentTest.
 
 /** The green of the 👾 button and the countdown. */
@@ -61,7 +72,7 @@ val CountdownGreen = Color(0xFF4CAF50)
 
 /** Everything the section says, as plain text, worked out by the caller from the countdown (see data/DayOffCountdown.kt). */
 data class DayOffCountdownUi(
-    /** The time left: "2 days 4 hours 12 minutes", or "Now". */
+    /** The time left: "1 month 26 days 6 hours 49 minutes", "2 days 4 hours 12 minutes", or "Now". */
     val headline: String,
     /** The same in hours and minutes when it is a day or more ("52 hours 12 minutes"), else null. */
     val total: String?,
@@ -81,28 +92,30 @@ data class DayOffCountdownUi(
     val isPicked: Boolean,
 )
 
+/** How big the 👾 beside the phone at the right of the Calendar's top row is, in dp (the jelly phone's button is as wide), and its alien in sp. */
+const val DAY_OFF_TOP_BUTTON_DP = 36
+private const val DAY_OFF_TOP_ALIEN_SP = 19
+
 /**
- * The small green 👾 button that used to be in the top row of the Calendar page (0.1.8, retired 2026-11-29 when the chip on the Habits section took its place): just the emoji. [open] lights it while the
- * section is down. Not on any page now; kept (with its test) as the plain-Compose version of the old button.
+ * The 👾 beside the jelly phone at the right of the Calendar's top row (0.1.12): just the alien. On 2026-11-29 it moved to a chip on the Habits section (the top row's first 👾, 0.1.8, retired); on 2026-12-02 it came
+ * back beside the phone ("the alien should be beside the phone"), and on 2026-12-07 the chip was taken away (0.3.4, retired). It shows and hides the countdown section under the top row. [open] lights it while the section is
+ * down by a purple neon round the alien and nothing else — no circle, no box. It tells the flying 👾 where it is, to take off from.
  */
 @Composable
 fun DayOffCountdownButton(onClick: () -> Unit, modifier: Modifier = Modifier, open: Boolean = false) {
+    val flight = LocalDayOffFlight.current
     Box(
         modifier = modifier
-            .height(30.dp)
-            .defaultMinSize(minWidth = 30.dp)
-            .clip(CircleShape)
-            .background(CountdownGreen.copy(alpha = if (open) 0.55f else 0.28f))
-            .border(if (open) 2.dp else 1.dp, CountdownGreen, CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp)
+            .size(DAY_OFF_TOP_BUTTON_DP.dp)
+            .onGloballyPositioned { flight?.home = it.boundsInRoot() }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
             .semantics {
                 role = Role.Button
                 contentDescription = if (open) "Hide the countdown to my next days off" else "Countdown to my next days off"
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text("👾", fontSize = 15.sp)
+        Text("👾", fontSize = DAY_OFF_TOP_ALIEN_SP.sp, modifier = Modifier.emojiGlow(open, DayOffPurple))
     }
 }
 
@@ -145,55 +158,113 @@ fun parseClockTime(text: String): LocalTime? {
     return if (hour in 0..23 && minute in 0..59) LocalTime.of(hour, minute) else null
 }
 
+/** What is typed but is not a time of day ("25:99") is written in this red. */
+private val TimeWrong = Color(0xFFFF5252)
+
 /**
- * The box the time is typed in (number keys; the colon puts itself in). A whole time — "830" or "0830" — is used at once, so what is counted to changes as the last digit
- * goes in; a short one ("17") is used when Done is pressed or the box is left. [time] is what is in use; [onTime] is told each new time. While the box is being typed in it
- * is left alone; otherwise it shows [time] as written elsewhere.
+ * "🕒 08:30", one of the card's words (0.28.5). Press it and the time itself becomes a place to type in (0.28.3), all of it selected, with a ✓ to its right (0.28.6) — nothing drops down and nothing lights under it
+ * (2026-12-14: "from the clock itself, I'm able to change the text and the button will be on the right of it"). Number keys; the colon puts itself in. A whole time — "830" or "0830" — is used at once, so
+ * what is counted to changes as the last digit goes in; Done or the ✓ finishes (a short "17" counts as 17:00). One digit typed on to a whole time starts a new one. [time] is what is in use; [onTime] is told
+ * each new one; [ref] gives the parts their Reference-mode numbers.
  */
 @Composable
-fun TimeBox(time: LocalTime, onTime: (LocalTime) -> Unit, modifier: Modifier = Modifier) {
-    var field by remember { mutableStateOf(TextFieldValue(clockText(time), TextRange(5))) }
-    var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(time) {
-        if (!focused) field = TextFieldValue(clockText(time), TextRange(5))
+fun TimeWord(time: LocalTime, onTime: (LocalTime) -> Unit, modifier: Modifier = Modifier, ref: (id: String, name: String) -> Modifier = { _, _ -> Modifier }) {
+    // Written as the desktop writes its words (2026-12-21): the date line's style at the card's size.
+    val words = neonWordStyle()
+    var editing by remember { mutableStateOf(false) }
+    if (!editing) {
+        val shown = clockText(time)
+        Box(
+            modifier = modifier
+                .height(30.dp)
+                .then(ref("0.28.5", "Time button"))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { editing = true }
+                .semantics { role = Role.Button; contentDescription = "The time of day to count to: $shown — press to type another" }
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("🕒 $shown", style = words, maxLines = 1, softWrap = false) }
+        return
     }
+
+    var field by remember { mutableStateOf(TextFieldValue(clockText(time), TextRange(0, 5))) }
+    var focused by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    /** Uses what is there now, if it is a time, and goes back to the words. */
     fun finish() {
-        val typed = parseClockTime(field.text)
-        if (typed != null) {
-            onTime(typed)
-            field = TextFieldValue(clockText(typed), TextRange(5))
-        } else {
-            field = TextFieldValue(clockText(time), TextRange(5))
+        if (!editing) return
+        editing = false
+        parseClockTime(field.text)?.let { if (it != time) onTime(it) }
+    }
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        focus.requestFocus()
+        keyboard?.show()
+    }
+    val wrong = isCompleteClockText(field.text) && parseClockTime(field.text) == null
+    // The place to type is exactly as wide as the time it stands in for (and a little for the cursor), and the ✓ takes no room of its own: so the card's words never move when the time is pressed.
+    val measurer = rememberTextMeasurer()
+    val fieldWidth = with(LocalDensity.current) { measurer.measure("00:00", words, maxLines = 1, softWrap = false).size.width.toDp() } + 2.dp
+    Row(modifier = modifier.height(30.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("🕒 ", style = words, maxLines = 1, softWrap = false)
+        BasicTextField(
+            value = field,
+            onValueChange = { changed ->
+                val before = field.text
+                if (changed.text == before) {
+                    field = changed // only the cursor moved
+                } else {
+                    // One digit typed on to a whole time starts a new time instead of being lost off the end of it.
+                    val typed = if (isCompleteClockText(before) && changed.text.length == before.length + 1) {
+                        changed.text.getOrNull(before.indices.firstOrNull { before[it] != changed.text[it] } ?: before.length)?.takeIf { it.isDigit() }
+                    } else {
+                        null
+                    }
+                    val shown = formatTypedTime(typed?.toString() ?: changed.text)
+                    val whole = isCompleteClockText(shown)
+                    field = TextFieldValue(shown, if (whole) TextRange(0, shown.length) else TextRange(shown.length))
+                    if (whole) parseClockTime(shown)?.let(onTime)
+                }
+            },
+            modifier = Modifier
+                .width(fieldWidth)
+                .focusRequester(focus)
+                .onFocusChanged { state ->
+                    if (focused && !state.isFocused) finish()
+                    focused = state.isFocused
+                }
+                .then(ref("0.28.3", "Time box")),
+            singleLine = true,
+            textStyle = if (wrong) words.copy(color = TimeWrong) else words,
+            cursorBrush = SolidColor(Color.White),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { finish() }),
+        )
+        Box(Modifier.width(0.dp).wrapContentSize(Alignment.CenterStart, unbounded = true)) {
+            Box(
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(30.dp)
+                    .then(ref("0.28.6", "Time done button"))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { finish() }
+                    .semantics { role = Role.Button; contentDescription = "Use this time" },
+                contentAlignment = Alignment.Center,
+            ) { Text("✓", style = words, maxLines = 1) }
         }
     }
-    OutlinedTextField(
-        value = field,
-        onValueChange = { changed ->
-            val shown = formatTypedTime(changed.text)
-            field = TextFieldValue(shown, TextRange(shown.length))
-            if (isCompleteClockText(shown)) parseClockTime(shown)?.let(onTime)
-        },
-        modifier = modifier.width(132.dp).onFocusChanged { state ->
-            if (focused && !state.isFocused) finish()
-            focused = state.isFocused
-        },
-        singleLine = true,
-        label = { Text("Time") },
-        placeholder = { Text("HH:MM") },
-        isError = isCompleteClockText(field.text) && parseClockTime(field.text) == null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { finish() }),
-    )
 }
 
 // ---- the section ----
 
 /**
- * The section that drops down on the Calendar when the 👾 is pressed: a card with the time left in big green type, what it counts to and where that came from, and at its side a
- * **Pick date** button. That drops down (everything below moves down with it) a card with the month calendar — your work times in each day, the 👾 on the next days off, a tap on a day
- * picks it ([onPickDate]) — and under it the time box ([onChangeTime]), with Use automatic ([onUseAutomatic]) while a day is picked. Whatever is picked changes the time left in the card
- * at once. [work] says what each day's cell shows of work; [pickerOpen] is whether the calendar is down and [onTogglePicker] flips it. [ref] gives the controls their Reference-mode
- * numbers (it is the phone app's, so it is passed in).
+ * The section that drops down on the Calendar when the 👾 is pressed: a card with the time left in green type and what it counts to, and under it three words written like the date at the top of the Calendar —
+ * **Automatic** (count to the next days off), **Pick date** and the time (2026-12-14; they were bubble writing for a day). The one in force has a line of white neon under it, as Reference mode does; while the
+ * calendar is down, Pick date is the lit one and Automatic is not. Pick date drops down (everything below moves down with it) a card with the month calendar — your work times in each day, the 👾 on the next days
+ * off, a tap on a day picks it ([onPickDate]). The time is typed straight over its own words ([TimeWord], [onChangeTime]); nothing drops down for it. Automatic ([onUseAutomatic]) goes back to the next days off
+ * and puts the calendar away. [work] says what each day's cell shows of work; [pickerOpen] is whether the calendar is down and [onTogglePicker] flips it. [ref] gives the controls their Reference-mode numbers
+ * (it is the phone app's, so it is passed in).
  */
 @Composable
 fun DayOffPanel(
@@ -207,72 +278,47 @@ fun DayOffPanel(
     modifier: Modifier = Modifier,
     ref: (id: String, name: String) -> Modifier = { _, _ -> Modifier },
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val focusManager = LocalFocusManager.current
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CountdownCard {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("👾  ${ui.source}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
-                    // Smaller than it was (2026-11-29: "I don't need it to be that big in the text"): 18 sp, it was 26.
-                    Text(ui.headline, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = CountdownGreen)
-                    ui.total?.let { Text("$it in total", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    Spacer(Modifier.height(4.dp))
-                    Text(ui.until, style = MaterialTheme.typography.bodyLarge)
+            // Smaller than it was (2026-11-29: "I don't need it to be that big in the text"): 18 sp, it was 26.
+            Text(ui.headline, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = CountdownGreen)
+            ui.total?.let { Text("$it in total", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Spacer(Modifier.height(2.dp))
+            Text(ui.until, style = MaterialTheme.typography.bodyLarge)
+            FlowRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                NeonWordButton(
+                    "👾 Automatic", modifier = ref("0.28.4", "Automatic button"), lit = !ui.isPicked && !pickerOpen,
+                    description = "Automatic: count to my next days off",
+                ) {
+                    focusManager.clearFocus() // a time half typed is used first
+                    onUseAutomatic()
+                    if (pickerOpen) onTogglePicker()
                 }
-                Spacer(Modifier.width(8.dp))
-                PickDateButton(open = pickerOpen, onClick = onTogglePicker, modifier = ref("0.28.1", "Pick date button"))
+                NeonWordButton(
+                    if (pickerOpen) "📅 Hide" else "📅 Pick date", modifier = ref("0.28.1", "Pick date button"), lit = pickerOpen || ui.isPicked,
+                    description = if (pickerOpen) "Hide the calendar" else "Pick my own date",
+                ) {
+                    focusManager.clearFocus()
+                    onTogglePicker()
+                }
+                TimeWord(time = ui.pickerTime, onTime = onChangeTime, ref = ref)
             }
         }
         AnimatedVisibility(visible = pickerOpen, enter = expandVertically(), exit = shrinkVertically()) {
             CountdownCard {
-                Text("Choose the day", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Your work times. The 👾 is on your next days off; tap any other day to count to it instead.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
                 DayOffCalendar(
                     today = ui.today, chosen = ui.pickerDate, automatic = ui.automaticDate, work = work, onDate = onPickDate,
                     modifier = ref("0.28.2", "Day calendar"),
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TimeBox(time = ui.pickerTime, onTime = onChangeTime, modifier = ref("0.28.3", "Time box"))
-                    Spacer(Modifier.weight(1f))
-                    if (ui.isPicked) TextButton(onClick = onUseAutomatic, modifier = ref("0.28.4", "Use automatic button")) { Text("Use automatic") }
-                }
-                Text(
-                    "Type the time as 0830 — the colon goes in by itself. It counts to that time on the day you chose, or on your next days off until you choose one.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
             }
         }
-    }
-}
-
-/** The button at the side of the countdown card: "📅 Pick date" while the calendar is up, "📅 Hide" while it is down. */
-@Composable
-private fun PickDateButton(open: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(CountdownGreen.copy(alpha = if (open) 0.35f else 0.18f))
-            .border(1.dp, CountdownGreen, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
-            .semantics {
-                role = Role.Button
-                contentDescription = if (open) "Hide the calendar" else "Pick my own date"
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("📅", fontSize = 15.sp)
-        Spacer(Modifier.width(6.dp))
-        Text(if (open) "Hide" else "Pick date", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

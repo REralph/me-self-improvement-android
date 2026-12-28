@@ -15,11 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,16 +29,19 @@ import com.example.a2.care.CareRepository
 import com.example.a2.care.addedDosesOn
 import com.example.a2.care.cardName
 import com.example.a2.care.supplementState
+import com.example.a2.care.DayRoutine
 import com.example.a2.care.EveningKind
 import com.example.a2.care.RetiredProductsRepository
-import com.example.a2.care.SeasonalUv
+import com.example.a2.care.UvBasis
+import com.example.a2.care.UvForecastRepository
+import com.example.a2.care.UvLookup
+import com.example.a2.care.UvTier
 import com.example.a2.care.Supplement
 import com.example.a2.care.availableKinds
 import com.example.a2.care.buildWorkSchedule
 import com.example.a2.care.mix
 import com.example.a2.care.planRoutine
 import com.example.a2.care.planZinc
-import com.example.a2.care.skinNoteFor
 import com.example.a2.care.vitaminEntries
 import com.example.a2.care.withoutProducts
 import com.example.a2.data.AppDatabase
@@ -55,10 +55,12 @@ import com.example.a2.vitality.dosePointsOf
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 
-// The phone's copies of the desktop Calendar's Skin care card (PC1.5) and Supplements card (PC1.8), as they are drawn since 2026-11-27: the Skin care is the right half of the row under the month (one evening at a
-// time, with arrows to the evenings before and after), the Supplements a drop-down under the Journal. Both are drawn from the SAME record ([CareRepository], which the desktop reads and changes through Desktop link)
+// The phone's copies of the desktop Calendar's Skin care card (PC1.5) and Supplements card (PC1.8), as they are drawn since 2026-11-27: the Skin care is a half under the month (one evening at a time, the day
+// picked), the Supplements a drop-down under the Journal. Both are drawn from the SAME record ([CareRepository], which the desktop reads and changes through Desktop link)
 // with the SAME planners (the care/ package is an identical copy of the desktop's), so what they show is always the same; only the layout is fitted to the smaller screen. What is drawn is in SectionsContent.kt.
 
 private val careDayFmt = DateTimeFormatter.ofPattern("EEE d MMM")
@@ -70,9 +72,10 @@ private fun EveningKind.color(): Color = when (this) {
     EveningKind.BRIGHTEN -> Color(0xFFF2B866)
     EveningKind.BOTH -> Color(0xFFA3C77B)
     EveningKind.REST -> Color(0xFF9AA0B4)
+    EveningKind.ARBUTIN -> Color(0xFF7FB2F0)
 }
 
-/** G(lycolic treatment), T(oner), N(iacinamide), C (Vitamin C), NC (both serums), R(est) — the same codes as on the desktop. */
+/** G(lycolic treatment), T(oner), N(iacinamide), A(lpha arbutin), C (Vitamin C), NC (niacinamide with Vitamin C), R(est) — the same codes as on the desktop. */
 private fun EveningKind.letter(): String = when (this) {
     EveningKind.GLYCOLIC -> "G"
     EveningKind.TONER -> "T"
@@ -80,6 +83,18 @@ private fun EveningKind.letter(): String = when (this) {
     EveningKind.BRIGHTEN -> "C"
     EveningKind.BOTH -> "NC"
     EveningKind.REST -> "R"
+    EveningKind.ARBUTIN -> "A"
+}
+
+/** The same as short as the Skin care row needs it (2026-12-13: "a short text form, just enough to understand"). */
+private fun EveningKind.short(): String = when (this) {
+    EveningKind.GLYCOLIC -> "Findley"
+    EveningKind.TONER -> "Toner"
+    EveningKind.CALM -> "Niacin."
+    EveningKind.BRIGHTEN -> "Vit C"
+    EveningKind.BOTH -> "C+Niacin."
+    EveningKind.REST -> "R"
+    EveningKind.ARBUTIN -> "Arbutin"
 }
 
 /** The Fourth Better work times in the planner's own type (it plans around the shifts and the sun). */
@@ -97,30 +112,45 @@ internal fun trainedDays(): Set<LocalDate> {
     return days
 }
 
-/** How many evenings after tonight the arrow can go on to (the plan is worked out that far ahead when it is asked to). */
+/** How many evenings after tonight the plan is worked out when a later day is picked (a day further off than that says there is no plan for it). */
 internal const val SKIN_MAX_AHEAD_DAYS = 120
 
 /** How far ahead the plan is worked out at the least: tonight and the next two nights (the nights after a change are planned again at once). */
 internal const val SKIN_DAYS_AFTER = 2
 
-/** The date beside "Today", "Yesterday" and "Tomorrow" at the top of the Skin care half: "28 Nov". */
-private val careShortDateFmt = DateTimeFormatter.ofPattern("d MMM")
+/** How far past the day shown the plan is worked out, to find the next evening with something on (rest nights in a row are few). */
+internal const val SKIN_ROW_AHEAD = 10
 
 /**
- * What the evening is called at the top of the Skin care half (2026-11-28: the date is shown beside the word): "Today · 28 Nov", "Yesterday · 27 Nov", "Tomorrow · 29 Nov", else "Mon 30 Nov". [today] is the care day (it
- * begins at 03:00), so "Today" is still the evening before from midnight until then.
+ * What the evening is called on the Skin care half: its day, date and month, "Wed 9 Dec" — every evening the same way, today's too (2026-12-09: "show me the day, the date and the month, and then beside it the skincare
+ * routine"; today's is in bold).
  */
-internal fun skinDayLabel(date: LocalDate, today: LocalDate): String = when (ChronoUnit.DAYS.between(today, date)) {
-    0L -> "Today · ${date.format(careShortDateFmt)}"
-    -1L -> "Yesterday · ${date.format(careShortDateFmt)}"
-    1L -> "Tomorrow · ${date.format(careShortDateFmt)}"
-    else -> date.format(careDayFmt)
+internal fun skinDayLabel(date: LocalDate): String = date.format(careDayFmt)
+
+private val restDayFmt = DateTimeFormatter.ofPattern("EEE d")
+
+/** The rest nights strictly between [from] and [to], oldest first: each is drawn as an "R" between the two evenings. */
+internal fun restNights(from: LocalDate, to: LocalDate): List<LocalDate> = (1 until ChronoUnit.DAYS.between(from, to)).map(from::plusDays)
+
+/** How many evenings the drop-down under the Skin care title shows. */
+internal const val SKIN_AHEAD_ROWS = 7
+
+/** The colour of a UV figure: the WHO bands (low below 3, moderate 3-5, high 6 and over), as on the desktop. */
+private fun uvColor(tier: UvTier): Color = when (tier) {
+    UvTier.LOW -> Color(0xFF9FD6A8)
+    UvTier.MODERATE -> Color(0xFFF2C14E)
+    UvTier.HIGH -> Color(0xFFFF7A6B)
+}
+
+/** [date]'s UV figure as it is written, or null when there is only the seasonal guess. */
+private fun uvView(uv: UvLookup, date: LocalDate): UvView? = uv.on(date).let { reading ->
+    reading.index?.takeIf { reading.basis == UvBasis.FORECAST }?.let { UvView(it.roundToInt(), uvColor(reading.tier)) }
 }
 
 /**
- * The Skin care, the right half of the row under the month (DevId 0.23): ONE evening — the day picked on the Calendar to begin with, today when none is — what it puts on (its short code and name), a tick when it can have
- * been done (today and earlier), and arrows each side of its day that walk to the evening before and after. HOLD the product's name to choose another for that evening (the nights after it are planned again at once, so the
- * routine stays even); a tick is given, and taken back, by pressing it. A night with no tick was not done, and the plan moves on without it (see [planRoutine]).
+ * The Skin care, under the month (DevId 0.23): one row — the last evening used before the day picked on the left, the day picked in the middle (its short code and name, or "R" for a rest night, with a tick when it can
+ * have been done: today and earlier) and the next evening on the right (2026-12-13). HOLD the middle to choose another product for that evening (the nights after it are planned again at once, so the routine stays even);
+ * a tick is given, and taken back, by pressing it. A night with no tick was not done, and the plan moves on without it (see [planRoutine]).
  */
 @Composable
 fun SkinCareHalf(today: LocalDate, selected: LocalDate, workSchedule: WorkSchedule, onSettings: () -> Unit, modifier: Modifier = Modifier) {
@@ -132,48 +162,97 @@ fun SkinCareHalf(today: LocalDate, selected: LocalDate, workSchedule: WorkSchedu
         repository.change { it.copy(skin = it.skin.ensureStarted(today), vitamins = it.vitamins.ensureStarted(today)) }
     }
     val skin = care.skin
-    // The products the user has taken off their list (the phone's own choice): the plan is worked out and then leaves them out.
-    val retired by remember { RetiredProductsRepository.getInstance(context) }.retired.collectAsState()
-    // The evening shown: the day picked on the Calendar, moved a day at a time by the arrows (picking another day on the Calendar starts it again from that day).
-    var shown by remember(selected) { mutableStateOf(selected) }
-    val ahead = ChronoUnit.DAYS.between(today, shown).toInt().coerceIn(SKIN_DAYS_AFTER, SKIN_MAX_AHEAD_DAYS)
-    val routine = remember(today, skin, work, retired, ahead) { planRoutine(today, skin.startedOn, ahead, skin.log, work, SeasonalUv, skin.confirmFrom).withoutProducts(retired) }
+    // The products the user has taken off their list (one list with the desktop's): the plan is worked out and then leaves them out.
+    val retired = skin.removed
+    // Ones taken off on this phone before the list was shared move into the record, once.
+    val ownList = remember { RetiredProductsRepository.getInstance(context) }
+    LaunchedEffect(Unit) {
+        ownList.retired.value.forEach { product ->
+            repository.change { it.copy(skin = it.skin.setRemoved(product, true)) }
+            ownList.restore(product)
+        }
+    }
+    // The UV the plan goes by: the forecast for the town the desktop passed on, else the seasonal estimate.
+    val sun = remember { UvForecastRepository.getInstance(context) }
+    val sunDays by sun.days.collectAsState()
+    LaunchedEffect(skin.town) {
+        while (true) {
+            sun.refresh(skin.town)
+            delay(30 * 60_000L)
+        }
+    }
+    val uv = remember(sunDays, today) { sunDays.lookup(System.currentTimeMillis()) }
+    // The evening shown is the day picked on the Calendar.
+    val shown = selected
+    val ahead = (ChronoUnit.DAYS.between(today, shown).toInt() + SKIN_ROW_AHEAD).coerceIn(SKIN_DAYS_AFTER, SKIN_MAX_AHEAD_DAYS)
+    val routine = remember(today, skin, work, uv, ahead) { planRoutine(today, skin.startedOn, ahead, skin.log, work, uv, skin.confirmFrom).withoutProducts(retired) }
     val day = routine.firstOrNull { it.date == shown }
     val log = skin.log
+    // The evenings either side that had (or will have) something on: rest nights, and nights that were missed, are passed over.
+    val before = routine.lastOrNull { it.date.isBefore(shown) && (log.usedOn(it.date) ?: it.eveningKind) != EveningKind.REST && !it.missed }
+    val after = routine.firstOrNull { it.date.isAfter(shown) && (log.usedOn(it.date) ?: it.eveningKind) != EveningKind.REST && !it.missed }
+    fun side(kind: EveningKind) = SkinSideView(kind.short(), kind.color())
+    val beforeView = before?.let { side(log.usedOn(it.date) ?: it.eveningKind) }
+    val afterView = after?.let { side(log.usedOn(it.date) ?: it.eveningKind) }
+    val nightsBefore = before?.let { restNights(it.date, shown) }.orEmpty()
+    val nightsAfter = after?.let { restNights(shown, it.date) }.orEmpty()
+    val restBefore = nightsBefore.map { it.dayOfMonth }
+    val restAfter = nightsAfter.map { it.dayOfMonth }
+    // A missed evening reads "R" or "Rest" with a red "!", which says what was meant to go on and records it (2026-12-23).
+    fun missedView(night: DayRoutine) = SkinMissedView(night.date.toEpochDay(), night.date.format(restDayFmt), night.eveningKind.name, night.eveningKind.letter(), night.eveningKind.label, night.eveningKind.color())
+    fun missedAmong(nights: List<LocalDate>) = routine.filter { it.missed && it.date in nights }.map(::missedView)
+    // The UV for today, tomorrow and the day after, in the middle of the title (none without a forecast).
+    val strip = (0L..2L).map { uvView(uv, today.plusDays(it)) }.let { figures -> if (figures.all { it == null }) emptyList() else figures }
+    val next = routine.filter { it.date.isAfter(shown) }.take(SKIN_AHEAD_ROWS).map {
+        val kind = if (it.missed) EveningKind.REST else log.usedOn(it.date) ?: it.eveningKind
+        SkinNextView(it.date.format(restDayFmt), kind.letter(), if (kind == EveningKind.REST) "Rest" else kind.label, kind.color(), kind == EveningKind.REST, uvView(uv, it.date), if (it.missed) missedView(it) else null, today = it.date == today)
+    }
 
     DevId("0.23", "Skin care")
     val view = if (day == null) {
-        SkinHalfView(skinDayLabel(shown, today), shown == today, "", "No plan for this day", EveningKind.REST.color(), rest = true, skipped = false, done = false, tickable = false, choices = emptyList(), picked = false, note = "")
+        SkinHalfView(skinDayLabel(shown), shown == today, "", "No plan for this day", EveningKind.REST.color(), rest = true, skipped = false, done = false, tickable = false, choices = emptyList(), picked = false, short = "R", before = beforeView, after = afterView, day = shown.toEpochDay(), restBefore = restBefore, restAfter = restAfter, uv = strip, next = next, missedBefore = missedAmong(nightsBefore), missedAfter = missedAmong(nightsAfter))
     } else {
         val kind = log.usedOn(day.date) ?: day.eveningKind
         val rest = kind == EveningKind.REST
-        // An evening nobody ticked counts as a rest night (2026-11-29): it reads "Rest night" like one, but its tick stays, so a forgotten evening can still be given late.
+        // An evening nobody ticked counts as a rest night (2026-11-29): it reads "Rest" like one, but its tick stays, so a forgotten evening can still be given late. A red "!" says it was missed (2026-12-23).
         val restLook = rest || day.missed
         SkinHalfView(
-            dayLabel = skinDayLabel(day.date, today),
+            dayLabel = skinDayLabel(day.date),
             isToday = day.date == today,
             letter = kind.letter(),
-            label = if (restLook) EveningKind.REST.label else kind.label,
+            label = if (restLook) "Rest" else kind.label,
             color = kind.color(),
             rest = restLook,
             skipped = false,
             done = log.doneOn(day.date),
             tickable = !rest && !day.date.isAfter(today),
+            // A rest evening that has come can still have had something on: its faint tick asks what (2026-12-21).
+            askUsed = rest && !day.date.isAfter(today),
             choices = availableKinds(retired).map { choice -> SkinChoiceView(choice.name, choice.letter(), choice.label, choice.color(), choice == kind) },
             picked = day.date in log.chosenKinds,
-            // Under the day, in small type: whether it is a rest day, and what was used (or is planned for) the evening before it.
-            note = skinNoteFor(day, routine, log),
+            short = if (restLook) "R" else kind.short(),
+            before = beforeView,
+            after = afterView,
+            day = day.date.toEpochDay(),
+            restBefore = restBefore,
+            restAfter = restAfter,
+            restDay = if (restLook) day.date.format(restDayFmt) else "",
+            uv = strip,
+            next = next,
+            missed = if (day.missed) listOf(missedView(day)) else emptyList(),
+            missedBefore = missedAmong(nightsBefore),
+            missedAfter = missedAmong(nightsAfter),
         )
     }
     SkinHalf(
         view = view,
-        onPrevious = { if (routine.firstOrNull()?.date?.isBefore(shown) == true) shown = shown.minusDays(1) },
-        onNext = { if (ChronoUnit.DAYS.between(today, shown) < SKIN_MAX_AHEAD_DAYS) shown = shown.plusDays(1) },
         onTick = { day?.let { d -> repository.change { it.copy(skin = it.skin.setEvening(d.date, d.eveningKind, !log.doneOn(d.date))) } } },
         onChoose = { key -> day?.let { d -> repository.change { it.copy(skin = it.skin.chooseEvening(d.date, EveningKind.valueOf(key), today)) } } },
         onFollowPlan = { day?.let { d -> repository.change { it.copy(skin = it.skin.setChosen(d.date, null)) } } },
         onSettings = onSettings,
         modifier = modifier,
+        onUsed = { key -> day?.let { d -> repository.change { it.copy(skin = it.skin.setUsed(d.date, EveningKind.valueOf(key))) } } },
+        onRecord = { night -> repository.change { it.copy(skin = it.skin.setUsed(LocalDate.ofEpochDay(night.day), EveningKind.valueOf(night.key))) } },
     )
 }
 
@@ -215,10 +294,10 @@ fun SupplementsDropdown(today: LocalDate, selected: LocalDate, open: Boolean, on
 
     DevId("0.24", "Supplements")
     SupplementsSection(
-        open = open,
+        // Another day than today's always shows its whole list (2026-12-13: "it will show me what has been taken on that date").
+        open = open || selected != today,
+        foldable = selected == today,
         onToggle = onToggle,
-        dayLabel = if (selected == today) "TODAY" else selected.format(careDayFmt),
-        isToday = selected == today,
         doses = doses,
         tickable = !selected.isAfter(today),
         onDose = { key ->

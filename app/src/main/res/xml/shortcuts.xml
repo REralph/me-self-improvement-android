@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The long-press menu of the app icon: "Ask Mimi" opens the app on the Ask Mimi page already listening. -->
+<!-- The long-press menu of the app icon: "Ask ME" opens the app on the Ask ME page already listening. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:enabled="true"

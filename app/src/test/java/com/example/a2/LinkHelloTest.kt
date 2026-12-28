@@ -204,7 +204,7 @@ class LinkHelloTest {
         DatagramSocket(0, InetAddress.getByName("127.0.0.1")).use { listener ->
             listener.soTimeout = 3_000
             val data = LinkHello.encode(keys, 47321, now)
-            // a free port of this machine stands in for the PC's, so a Mimi running here does not get in the way
+            // a free port of this machine stands in for the PC's, so a ME running here does not get in the way
             assertTrue(sendHello("127.0.0.1", data, listener.localPort))
             val packet = DatagramPacket(ByteArray(512), 512)
             listener.receive(packet)

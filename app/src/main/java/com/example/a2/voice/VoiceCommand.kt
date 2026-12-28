@@ -4,7 +4,7 @@ import com.example.a2.care.Slot
 import com.example.a2.care.Supplement
 import java.util.Locale
 
-// What the user can ask Mimi by voice (or by typing the same words on the Ask Mimi page): [parseVoiceCommand] turns a sentence into one of these. Plain Kotlin
+// What the user can ask ME by voice (or by typing the same words on the Ask ME page): [parseVoiceCommand] turns a sentence into one of these. Plain Kotlin
 // with no Android classes, so every phrasing is unit-tested. It is rule-based on purpose: it runs on the phone, instantly and with nothing sent anywhere (the
 // words themselves are heard by Google's speech recogniser; this only reads the text that comes back).
 
@@ -39,7 +39,7 @@ sealed interface VoiceCommand {
     /** "What's on today?", "Any tasks tomorrow?" */
     data class Agenda(val day: DayRef) : VoiceCommand
 
-    /** "Undo", "take that back": the last thing Mimi ticked. */
+    /** "Undo", "take that back": the last thing ME ticked. */
     data object Undo : VoiceCommand
 
     /** "What can I say?" */
@@ -156,12 +156,12 @@ fun parseVoiceCommand(heard: String): VoiceCommand {
     return VoiceCommand.Unknown(heard.trim())
 }
 
-/** Whether the app was opened to talk to Mimi: by the Ask Mimi icon (the launcher alias) or by its shortcut's action. */
+/** Whether the app was opened to talk to ME: by the Ask ME icon (the launcher alias) or by its shortcut's action. */
 fun isAskMimiLaunch(action: String?, componentClassName: String?): Boolean =
     action == ACTION_ASK_MIMI || (componentClassName?.endsWith(ASK_MIMI_ALIAS_SUFFIX) == true)
 
-/** The action of the "Ask Mimi" app shortcut (long-press the icon). */
+/** The action of the "Ask ME" app shortcut (long-press the icon). */
 const val ACTION_ASK_MIMI = "com.example.a2.action.ASK_MIMI"
 
-/** The end of the class name of the "Ask Mimi" launcher icon (an alias of the main activity). */
+/** The end of the class name of the "Ask ME" launcher icon (an alias of the main activity). */
 const val ASK_MIMI_ALIAS_SUFFIX = "AskMimiAlias"

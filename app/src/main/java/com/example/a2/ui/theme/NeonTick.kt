@@ -60,7 +60,7 @@ const val TICK_ANIMATION_MS = 260
  * tick is made (and runs back out when it is taken back). A ✓ that is already ticked when it first appears is simply there. Drawn as strokes, so it looks the same on every phone whatever fonts it has.
  */
 @Composable
-fun NeonCheck(done: Boolean, presumed: Boolean, size: Dp, modifier: Modifier = Modifier) {
+fun NeonCheck(done: Boolean, presumed: Boolean, size: Dp, modifier: Modifier = Modifier, idle: Color = Color.White.copy(alpha = 0.32f)) {
     val progress by animateFloatAsState(if (done) 1f else 0f, tween(TICK_ANIMATION_MS, easing = FastOutSlowInEasing), label = "tick")
     Canvas(modifier.size(size)) {
         val w = this.size.width
@@ -70,7 +70,7 @@ fun NeonCheck(done: Boolean, presumed: Boolean, size: Dp, modifier: Modifier = M
         val check = Path().apply { moveTo(w * 0.05f, h * 0.55f); lineTo(w * 0.38f, h * 0.88f); lineTo(w * 0.95f, h * 0.15f) }
         fun line(path: Path, color: Color, width: Float) = drawPath(path, color, style = Stroke(width = width.dp.toPx() * unit, cap = StrokeCap.Round, join = StrokeJoin.Round))
         // Underneath: what it is until it is ticked.
-        if (progress < 1f) line(check, if (presumed) PresumedGreen.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.32f), 2f)
+        if (progress < 1f) line(check, if (presumed) PresumedGreen.copy(alpha = 0.75f) else idle, 2f)
         if (progress > 0f) {
             val drawn = Path().also { target -> PathMeasure().also { it.setPath(check, false); it.getSegment(0f, it.length * progress, target, true) } }
             // The glow: wider and wider strokes, fainter and fainter, under the bright core.

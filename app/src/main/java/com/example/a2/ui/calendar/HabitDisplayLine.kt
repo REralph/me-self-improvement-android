@@ -1,13 +1,46 @@
 package com.example.a2.ui.calendar
 
+import com.example.a2.data.CustomHabit
 import com.example.a2.data.GoalStartMode
 import com.example.a2.data.HabitDisplayValue
+import com.example.a2.vitality.RotationHabit
+import com.example.a2.vitality.rotationHabitNote
+import com.example.a2.vitality.withRotationNote
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 private val habitDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
 private val goalUntilDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+
+/**
+ * A habit's line in the Habits section, as it is shown: [habitDisplayLine] — and a habit of the rotation (2026-12-07) says this month's days against its limit, or which month is its next, where a day-count goal
+ * would be. [recordedDates] are the days it is recorded on; [rotationLimits] are the limits chosen in the Vitality settings.
+ */
+fun habitInformationLine(
+    habit: CustomHabit,
+    streakDays: Int,
+    lastDate: LocalDate?,
+    recordedDates: List<LocalDate>,
+    today: LocalDate,
+    rotationLimits: Map<String, Int> = emptyMap(),
+): String {
+    val note = rotationHabitNote(RotationHabit(habit.id, habit.name, habit.emoji, habit.colorArgb, habit.isStreakHabit), today, mapOf(habit.id to recordedDates), rotationLimits)
+    val line = habitDisplayLine(
+        emoji = habit.emoji,
+        displayValues = if (note == null) habit.displayValues else habit.displayValues - HabitDisplayValue.GOAL_PROGRESS,
+        goalDurationDays = habit.goalDurationDays,
+        goalStartMode = habit.goalStartMode,
+        goalStartDateEpochDay = habit.goalStartDateEpochDay,
+        goalCompletionDateEpochDay = habit.goalCompletionDateEpochDay,
+        streakDays = streakDays,
+        lastDate = lastDate,
+        total = totalForPeriod(recordedDates, today, habit.totalPeriodMonths),
+        totalPeriodMonths = habit.totalPeriodMonths,
+        today = today,
+    )
+    return withRotationNote(line, habit.emoji, note)
+}
 
 /**
  * The exact "emoji — text" line shown for a habit in the Information section — shared by

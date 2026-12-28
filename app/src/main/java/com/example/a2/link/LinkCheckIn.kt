@@ -102,15 +102,21 @@ object LinkCheckIn {
         try {
             if (!DesktopLinkHost.isRunning()) return false // no free port: nothing could be answered
             val before = DesktopLinkHost.state.value.lastSync?.atMillis
+            val pushedBefore = DesktopLinkHost.state.value.lastPush?.takeIf { it.ok }?.atMillis
             DesktopLinkHost.announce(context, force = true)
             // The PC may not have been listening for the first one (it was starting up): once more, a few seconds on.
+            // The PC asking for the data is one way this ends well; the other (2026-12-07) is that it could not ask — a VPN on it blocks its connections to the phone — so the phone pushed its data to it
+            // (DesktopLinkHost.announce does that a few seconds after the hello when the PC has not asked) and took the changes waiting for it.
             val synced = withTimeoutOrNull(WAIT_MILLIS) {
                 delay(3_000)
                 if (DesktopLinkHost.state.value.lastSync?.atMillis == before) DesktopLinkHost.announce(context, force = true)
-                DesktopLinkHost.state.first { it.lastSync?.atMillis != before }
+                DesktopLinkHost.state.first { state ->
+                    state.lastSync?.atMillis != before || state.lastPush?.let { it.ok && it.atMillis != pushedBefore } == true
+                }
                 true
             } ?: false
-            if (synced) delay(AFTER_SYNC_MILLIS)
+            // Only a PC that asked is given the extra seconds to send its waiting changes: a push has already carried them.
+            if (synced && DesktopLinkHost.state.value.lastSync?.atMillis != before) delay(AFTER_SYNC_MILLIS)
             return synced
         } finally {
             DesktopLinkHost.release(DesktopLinkHost.CHECK_IN_OWNER)

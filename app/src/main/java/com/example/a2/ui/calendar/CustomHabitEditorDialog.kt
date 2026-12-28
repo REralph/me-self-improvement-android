@@ -451,7 +451,7 @@ fun CustomHabitEditorDialog(
                                 Text("Link with:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(end = 6.dp))
                                 streakHabits.forEach { streakHabit ->
                                     SelectableChip(
-                                        label = "${streakHabit.emoji} ${streakHabit.name}",
+                                        label = streakHabit.emoji,
                                         selected = breaksStreakOfHabitId == streakHabit.id,
                                         onClick = { breaksStreakOfHabitId = streakHabit.id },
                                     )

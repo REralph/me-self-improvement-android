@@ -2,6 +2,7 @@ package com.example.a2.care
 
 import android.content.Context
 import com.example.a2.link.LinkCare
+import com.example.a2.link.DesktopLinkHost
 import com.example.a2.link.LinkCareCommand
 import com.example.a2.link.LinkChangeLog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,11 +27,14 @@ interface CareStorage {
  * [careKeysOf]. A change the desktop made while the phone was out of reach comes with the moment it was made, and is applied only to the
  * things the phone has not changed since: of two changes to the same thing, the later one is kept, whichever side made it. [clock] is the
  * time in milliseconds (a fake one in tests).
+ *
+ * [onOwnChange] is called after a change made on this phone's own cards (not one the desktop asked for), so the PC can be told at once (2026-12-21, "make sure they are both corresponding with the same information").
  */
 class CareRepository(
     private val storage: CareStorage,
     private val changeLog: LinkChangeLog? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val onOwnChange: () -> Unit = {},
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val _state = MutableStateFlow(load())
@@ -64,7 +68,7 @@ class CareRepository(
         val before = _state.value
         val after = change(before)
         stamp(before, after, clock())
-        return commit(after)
+        return commit(after).also { if (after != before) onOwnChange() }
     }
 
     /** Folds the desktop's earlier record into this one, once (see [CareState.mergedWith]): what this one says wins; nothing is lost. */
@@ -99,7 +103,9 @@ class CareRepository(
 
         fun getInstance(context: Context): CareRepository =
             instance ?: synchronized(this) {
-                instance ?: CareRepository(PrefsCareStorage(context.applicationContext), LinkChangeLog.getInstance(context)).also { instance = it }
+                instance ?: context.applicationContext.let { app ->
+                    CareRepository(PrefsCareStorage(app), LinkChangeLog.getInstance(context), onOwnChange = { DesktopLinkHost.careChanged(app) }).also { instance = it }
+                }
             }
     }
 }

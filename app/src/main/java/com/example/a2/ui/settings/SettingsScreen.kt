@@ -14,8 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -33,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.a2.ui.menu.PanelSwitchRow
 import com.example.a2.ui.theme.DevId
 import com.example.a2.ui.theme.refId
 import com.example.a2.ui.voice.AskMimiButton
@@ -40,12 +39,15 @@ import com.example.a2.ui.theme.GlassCard
 import com.example.a2.ui.theme.GlassPageHeader
 import com.example.a2.ui.theme.GlassSurface
 
-/** The app's general Settings page: Developer Mode (small numbered reference labels throughout the
+/** The room inside each of the narrow panel's cards. */
+private val PANEL_CARD_PADDING = 10.dp
+
+/** The app's general Settings: Developer Mode (small numbered reference labels throughout the
  * UI, e.g. "0.4 — LOG HABIT" — see DevId), and Notifications: a switch for each kind the app sends
  * (event reminders, task reminders, gym rest timer, the daily habit notification — a silent 06:00
  * reminder with one-tap emoji buttons, see DailyHabitNotifier — and how loud the Desktop link
- * notification is). Also
- * directly accessible from both the Calendar and Gym ☰ menus. */
+ * notification is). Since 2026-12-16 it is a panel over the left half of the screen (see SidePanel):
+ * [onBack] shuts it, as a swipe to the left, a press beside it and Back do. */
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel(), onBack: () -> Unit, onOpenAskMimi: () -> Unit = {}) {
     val developerMode by viewModel.developerModeEnabled.collectAsState()
@@ -54,59 +56,40 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(), onBack: () -> Uni
     val desktopLinkInBackground by viewModel.desktopLinkInBackground.collectAsState()
     var showTimePicker by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = { GlassPageHeader(title = "Settings", onBack = onBack) },
-    ) { padding ->
+    Column(modifier = Modifier.fillMaxSize()) {
+        GlassPageHeader(title = "Settings", onBack = onBack)
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             DevId("0.13", "Settings")
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Reference mode", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Shows a reference number on every page, section and button, so you can point at one by its number (like 0.28). Switches itself off after 2 hours.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Switch(checked = developerMode, onCheckedChange = viewModel::setDeveloperMode)
-                    }
-                }
+            GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PANEL_CARD_PADDING) {
+                PanelSwitchRow(
+                    title = "Reference mode",
+                    detail = "Shows a reference number on every page, section and button, so you can point at one by its number (like 0.28). Switches itself off after 10 seconds.",
+                    checked = developerMode,
+                    onCheckedChange = viewModel::setDeveloperMode,
+                )
             }
 
-            // The microphone moved here from the Calendar's top row (the jelly phone took its place): it opens Ask Mimi, where you can talk to Mimi or type to it.
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Ask Mimi", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Talk to Mimi or type to it: skin care, vitamins, what's left today, your shifts. Also opens from the Ask Mimi icon.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
+            // The microphone moved here from the Calendar's top row (the jelly phone took its place): it opens Ask ME, where you can talk to ME or type to it.
+            GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PANEL_CARD_PADDING) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ask ME", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     AskMimiButton(onClick = onOpenAskMimi, modifier = Modifier.refId("0.13.1"))
                 }
+                Text(
+                    "Talk to ME or type to it: skin care, vitamins, what's left today, your shifts. Also opens from the Ask ME icon.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
 
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), contentPadding = PANEL_CARD_PADDING) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column {
-                        Text("Notifications", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Notifications", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "Switch off the ones you don't need.",
                             style = MaterialTheme.typography.bodySmall,
@@ -114,26 +97,26 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(), onBack: () -> Uni
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
-                    NotificationSwitchRow(
+                    PanelSwitchRow(
                         title = "Event reminders",
                         detail = "Alerts before calendar events that have a reminder set",
                         checked = notifications.eventReminders,
                         onCheckedChange = viewModel::setEventReminders,
                     )
-                    NotificationSwitchRow(
+                    PanelSwitchRow(
                         title = "Task reminders",
                         detail = "Alerts for tasks that have a reminder set",
                         checked = notifications.taskReminders,
                         onCheckedChange = viewModel::setTaskReminders,
                     )
-                    NotificationSwitchRow(
+                    PanelSwitchRow(
                         title = "Gym rest timer",
                         detail = "An alert when the rest between sets is over",
                         checked = notifications.restTimer,
                         onCheckedChange = viewModel::setRestTimerAlerts,
                     )
                     Column {
-                        NotificationSwitchRow(
+                        PanelSwitchRow(
                             title = "Daily habit notification",
                             detail = "A silent reminder with one-tap buttons to log today's habits",
                             checked = dailyHabitNotification.enabled,
@@ -164,7 +147,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(), onBack: () -> Uni
                         }
                     }
                     Column {
-                        NotificationSwitchRow(
+                        PanelSwitchRow(
                             title = "Desktop link in the background",
                             detail = "Shows \"Desktop link is on\" while it runs, so your PC can sync any time. Off: no notification, but your PC can only sync while the Desktop link page is open.",
                             checked = desktopLinkInBackground,
@@ -208,27 +191,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel(), onBack: () -> Uni
             },
             onDismiss = { showTimePicker = false },
         )
-    }
-}
-
-/** One notification type: its name and a line of detail on the left, its switch on the right. */
-@Composable
-private fun NotificationSwitchRow(title: String, detail: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

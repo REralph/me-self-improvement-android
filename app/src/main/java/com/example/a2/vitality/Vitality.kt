@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 
 // The Vitality card (2026-11-25): a companion emoji whose mood follows how many of the day's vitamins were taken, hurt by bad habits and charged up by a gym
 // session, and a 60-day record of it — one square a day, blue when the day was (nearly) complete. Everything here is a plain function of plain values, so the
-// rules can be read, and tested, without any screen. It is a personal motivator, not a medical measure: the numbers are Mimi's own scoring, not a health score.
+// rules can be read, and tested, without any screen. It is a personal motivator, not a medical measure: the numbers are ME's own scoring, not a health score.
 
 /** How many days of squares the record shows, ending today. */
 const val VITALITY_DAYS = 60
@@ -81,8 +81,17 @@ data class DayVitality(
     /** What the bad habits took off this day, as a positive number. */
     val habitCost: Int get() = badHabits.sumOf { -(habitPoints[it] ?: -BAD_HABIT_DAMAGE) }.coerceAtLeast(0)
 
-    /** What was earned on top of the day's 100 shares: the good habits, a gym day, the repeating things done and the bonus things. */
-    val extrasEarned: Int get() = goodHabits.sumOf { habitPoints[it] ?: 0 } + (if (gym) gymPoints else 0) + choreBonus + BONUS_POINTS * bonus.size
+    /** Earned within the day's 100, beside the shares: the other good habits, the repeating things done and the bonus things. */
+    val within: Int get() = goodHabits.filterNot(::countsOnTop).sumOf { habitPoints[it] ?: 0 } + choreBonus + BONUS_POINTS * bonus.size
+
+    /** Earned on top of the day's 100 (2026-12-25): a gym day, meditating and stretching (the gym habit isn't counted again beside a saved workout). */
+    val onTop: Int get() = (if (gym) gymPoints else 0) + goodHabits.filter { countsOnTop(it) && !(gym && isGymHabit(it)) }.sumOf { habitPoints[it] ?: 0 }
+
+    /** What was earned beside the day's 100 shares, within it and on top of it. */
+    val extrasEarned: Int get() = within + onTop
+
+    /** The day's total from its [shares]: with what else was earned within the 100, less the bad habits, kept to 100 — and then what goes on top. */
+    internal fun total(shares: Int): Int = (minOf(DAY_POINTS, shares + within - habitCost) + onTop).coerceAtLeast(0)
 
     /** How many doses were on the plan that day. */
     val due: Int get() = taken.size + missed.size + pending.size
@@ -120,7 +129,7 @@ data class DayVitality(
 
     /** The day's score, 0 to 100: the points earned (see [pointShares]), less what each bad habit cost, plus what the good ones, a gym day, the repeating things done and the bonus things earned. Null for a day with no record. */
     val score: Int?
-        get() = if (!hasRecord) null else (earnedOptimistic + habitDelta + (if (gym) gymPoints else 0) + choreBonus + BONUS_POINTS * bonus.size).coerceIn(0, 100)
+        get() = if (!hasRecord) null else total(earnedOptimistic)
 
     /** Whether it is a blue day ([BLUE_DAY_SCORE] or more). */
     val isBlue: Boolean get() = (score ?: -1) >= BLUE_DAY_SCORE
@@ -202,8 +211,8 @@ fun blueRun(days: List<DayVitality>): Int = days.asReversed().takeWhile { it.isB
 /** How many of the last [VITALITY_RECENT_DAYS] days had a gym session — the power-ups. */
 fun powerUps(days: List<DayVitality>): Int = days.takeLast(VITALITY_RECENT_DAYS).count { it.gym }
 
-/** How many bad habits were logged in the last [VITALITY_RECENT_DAYS] days — the damage. */
-fun damage(days: List<DayVitality>): Int = days.takeLast(VITALITY_RECENT_DAYS).sumOf { it.badHabits.size }
+/** How many bad habits that cost points were logged in the last [VITALITY_RECENT_DAYS] days — the damage (one after its break costs nothing). */
+fun damage(days: List<DayVitality>): Int = days.takeLast(VITALITY_RECENT_DAYS).sumOf { day -> day.badHabits.count { (day.habitPoints[it] ?: -BAD_HABIT_DAMAGE) < 0 } }
 
 /** The doses missed most often over [days], most first (ties by name): "Zinc" 6 times, ... — at most [limit] of them. */
 fun mostSkipped(days: List<DayVitality>, limit: Int = 3): List<Pair<String, Int>> =
@@ -307,9 +316,9 @@ fun describeDay(day: DayVitality, today: LocalDate): List<String> {
     if (day.excused.isNotEmpty()) lines += "Excused: " + day.excused.entries.joinToString(", ") { (name, n) -> "$name (free miss $n of $FREE_MISSES)" }
     if (day.badHabits.isNotEmpty()) {
         val costs = day.badHabits.map { -(day.habitPoints[it] ?: -BAD_HABIT_DAMAGE) }
-        lines += "Bad habits: " + if (costs.all { it == BAD_HABIT_DAMAGE }) day.badHabits.joinToString(", ") + " (−$BAD_HABIT_DAMAGE each)" else day.badHabits.indices.joinToString(", ") { "${day.badHabits[it]} (−${costs[it]})" }
+        lines += "Bad habits: " + if (costs.all { it == BAD_HABIT_DAMAGE }) day.badHabits.joinToString(", ") { habitFace(it) } + " (−$BAD_HABIT_DAMAGE each)" else day.badHabits.indices.joinToString(", ") { "${habitFace(day.badHabits[it])} (${if (costs[it] == 0) "0" else "−${costs[it]}"})" }
     }
-    if (day.goodHabits.isNotEmpty()) lines += "Good habits: " + day.goodHabits.joinToString(", ") { "$it (+${day.habitPoints[it] ?: 0})" }
+    if (day.goodHabits.isNotEmpty()) lines += "Good habits: " + day.goodHabits.joinToString(", ") { "${habitFace(it)} (+${day.habitPoints[it] ?: 0})" }
     if (day.gym) lines += "⚡ Power-up: gym (+${day.gymPoints})"
     if (day.choreBonus > 0) lines += "🔁 Repeating things done: +${day.choreBonus}"
     day.bonus.forEach { lines += "⭐ $it · bonus +$BONUS_POINTS" }

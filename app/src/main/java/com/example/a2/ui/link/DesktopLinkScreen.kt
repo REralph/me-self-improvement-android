@@ -42,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.a2.link.QrPairing
+import com.example.a2.link.pushStatusLine
 import com.example.a2.ui.theme.DevId
 import com.example.a2.ui.theme.GlassCard
 import com.example.a2.ui.theme.GlassPageHeader
@@ -58,7 +59,7 @@ private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 private fun clock(millis: Long): String = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(timeFmt)
 
 /**
- * "Desktop link" (page 0.22) — shares a copy of this phone's data with the Mimi desktop app over the home Wi-Fi, and takes its changes
+ * "Desktop link" (page 0.22) — shares a copy of this phone's data with the ME desktop app over the home Wi-Fi, and takes its changes
  * back. Pairing is one step: open the pairing QR code on the PC (Phone link page) and press "Scan PC code" here. The link stays
  * available in the background (DesktopLinkService) while the switch is on, so the PC can sync any time without this page being open;
  * with the switch off it is live only while this page is open. See LinkCrypto for how the pairing key protects the data on the network.
@@ -102,7 +103,7 @@ fun DesktopLinkScreen(onBack: () -> Unit, viewModel: DesktopLinkViewModel = view
                 scanMessage = if (pairing != null && viewModel.adoptKey(pairing)) {
                     "Paired with ${pairing.pcName ?: "your PC"}. It will connect by itself."
                 } else {
-                    "That isn't a Mimi pairing code."
+                    "That isn't a pairing code from ME."
                 }
             }
             .addOnFailureListener { scanMessage = "Couldn't open the scanner. Check Google Play services is up to date." }
@@ -136,6 +137,15 @@ fun DesktopLinkScreen(onBack: () -> Unit, viewModel: DesktopLinkViewModel = view
                 state.lastHelloAtMillis?.let {
                     Text("Told your PC it's here at ${clock(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
+                // When your PC could not ask for the data itself (a VPN on it blocks its connections to the phone), the phone sends it: how that last went.
+                state.lastPush?.let {
+                    Text(
+                        pushStatusLine(it, clock(it.atMillis)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (it.ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 4.dp).refId("0.22.3"),
+                    )
+                }
                 Button(onClick = ::scan, modifier = Modifier.padding(top = 12.dp)) { Text("Scan PC code") }
                 scanMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
                 if (state.rejectedCount > 0) {
@@ -167,7 +177,7 @@ fun DesktopLinkScreen(onBack: () -> Unit, viewModel: DesktopLinkViewModel = view
                 }
                 if ((alwaysOn || checkIn) && !unrestrictedInBackground) {
                     Text(
-                        "Android may pause Mimi when the screen is off, and then your PC can't reach it until you wake the phone. Allow it to keep working in the background.",
+                        "Android may pause ME when the screen is off, and then your PC can't reach it until you wake the phone. Allow it to keep working in the background.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 10.dp),

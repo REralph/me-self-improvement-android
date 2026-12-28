@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import kotlin.math.pow
 
-// The soft snowy-white glow round every box — the look the desktop app (Mimi) has had since 2026-11-19, brought to the phone (2026-11-26). It is drawn OUTSIDE the box only, behind it, as a stack of
+// The soft snowy-white glow round every box — the look the desktop app (ME) has had since 2026-11-19, brought to the phone (2026-11-26). It is drawn OUTSIDE the box only, behind it, as a stack of
 // thin rounded outlines that fade out with distance, so it is plain Compose drawing (it looks the same on every phone, and the tests can draw it on the PC) rather than a blur filter.
 
 /** How bright the glow is, 0 (gone) to 1: a quarter, the same as on the desktop. */

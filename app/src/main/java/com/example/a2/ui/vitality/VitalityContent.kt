@@ -9,7 +9,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,14 +52,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.a2.ui.theme.NeonGreen
+import com.example.a2.ui.theme.emojiGlow
 import com.example.a2.vitality.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -105,7 +101,7 @@ private val BoltGold = Color(0xFFF2C94C)
 internal val DamageRed = Color(0xFFFF5A5F)
 
 /** The size of the companion's picture (the glow and ring round him), and of the portrait of him inside the ring. */
-internal const val COMPANION_DP = 108
+internal const val COMPANION_DP = 128
 internal const val AVATAR_DP = 80
 
 /** The colour a square of [tone] is filled with (null: no fill, an outline only). */
@@ -170,6 +166,10 @@ internal fun VitalityView(
     record: List<DayVitality>? = null,
     period: VitalityPeriod = VitalityPeriod.DEFAULT,
     onPeriod: (VitalityPeriod) -> Unit = {},
+    // The streak habit as the card writes it ("emoji name"): a day that has it is a clear day for him (see feelingsOf).
+    streakLabel: String? = null,
+    // How long since each habit was done: the box under the title ([CountsBox]).
+    counts: List<CountRow> = emptyList(),
 ) {
     val colors = MaterialTheme.colorScheme
     val shownLevel = level ?: if (collapsed) VitalityLevel.ONE_ROW else VitalityLevel.FULL
@@ -179,7 +179,6 @@ internal fun VitalityView(
     val band = score?.let { VitalityBand.of(it) }
     val todayDay = days.lastOrNull()
     val hurt = damage(days)
-    val bolts = powerUps(days)
     val charged = todayDay?.gym == true
     val skipped = mostSkipped(days)
     // A tick that lifts the companion's score makes it cheer (a flare of light and sparkles); one taken back makes it droop. Not on the first showing — only when the score CHANGES while it is on screen.
@@ -196,11 +195,7 @@ internal fun VitalityView(
         lastScore = score
     }
     val trend = weekTrend(days)
-    val coach = coachLine(days)
-    // What the last week added on top of the vitamins (good habits, gym days, repeating things, bonus things) and what the bad habits took off it: the two figures the front says in one line.
-    val weekAdded = days.takeLast(VITALITY_RECENT_DAYS).sumOf { it.extrasEarned }
-    val weekLost = days.takeLast(VITALITY_RECENT_DAYS).sumOf { it.habitCost }
-    // The score, as a number (no percentage): the points gathered out of what the stretch chosen could have given, what today has banked so far, the running total for each day, where the points went, and the companion's trail and the hints for his ladder.
+    // The score, as a number (no percentage): the points gathered out of what the stretch chosen could have given, what today has banked so far, the running total for each day, and where the points went.
     val wholeRecord = record ?: days
     // (Worked out again only when the record or the stretch changes: over a record of years it is a few thousand days to add up.)
     val ps = remember(wholeRecord, period) { periodScore(wholeRecord, period) }
@@ -220,13 +215,14 @@ internal fun VitalityView(
     }
     val running = remember(wholeRecord) { runningTotals(wholeRecord) }
     val moves = pointMovesOver(days.takeLast(VITALITY_RECENT_DAYS))
-    val trail = moodTrail(days)
-    val hints = moodHints(score, band)
     // The selected day's own entry (the Calendar's day, not only today), what he was a week ago, where the score sits inside his mood, and the week as it could be with the biggest losses put right (2026-12-01).
     val statusDay = remember(wholeRecord, selected) { wholeRecord.firstOrNull { it.date == selected } }
     val pastBand = remember(days) { bandAWeekAgo(days) }
     val projection = remember(days) { projectWeek(days) }
     val fine = bandFraction(score)
+    // How he feels from what was recorded on the day selected (2026-12-07): drawn round him and said in a few words that come forward one at a time.
+    val feelings = remember(statusDay, streakLabel) { feelingsOf(statusDay, streakLabel) }
+    val words = remember(feelings, band) { companionWords(feelings, band) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         VitalityTitle {
@@ -265,16 +261,20 @@ internal fun VitalityView(
             ) { Text("?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.onSurface) }
         }
 
+        // How long since each habit (2026-12-22): a small box, not the rotation panel 0.33.35 that stood here until 12-09 (that number is retired).
+        if (!oneRow) CountsBox(counts, refBase = "0.33")
+
         // The day selected on the Calendar comes first (2026-12-01): its points and what earned and lost them.
         if (!oneRow) DayStatusBlock(statusDay, selected, today, running[selected], refBase = "0.33")
 
         // The front: the companion (with how he was a week ago and how he could be in its corners) and how he is.
-        if (!oneRow) Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (!oneRow) Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // One pose for what he feels (2026-12-14), whatever word is popping up.
+            val pose = companionLook(feelings, band)
+            WordsAround(words, animate, Modifier.fillMaxWidth().then(ref("0.33.6"))) { _ ->
             CompanionWithRelatives(past = pastBand, future = projection, refBase = "0.33") {
             CompanionEmoji(
                 band = band,
-                progress = todayDay?.takeIf { it.hasRecord }?.progress ?: 0f,
-                showRing = todayDay?.hasRecord == true,
                 damage = hurt,
                 charged = charged,
                 animate = animate,
@@ -284,61 +284,43 @@ internal fun VitalityView(
                 deltaKey = floatKey,
                 fine = fine,
                 modifier = Modifier.then(ref("0.33.1")),
+                feelings = feelings,
+                act = pose,
+                acts = listOf(pose),
             )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    (band?.label ?: "Asleep") + (score?.let { " · averaging $it a day" } ?: ""),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = bandColor(band),
-                )
-                // Better or worse than the week before: only said when both weeks have enough days to compare.
-                if (trend != null) Text(
-                    when {
-                        trend >= 3 -> "▲ $trend a day better than last week"
-                        trend <= -3 -> "▼ ${-trend} a day worse than last week"
-                        else -> "→ steady"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = when {
-                        trend >= 3 -> NeonGreen
-                        trend <= -3 -> DamageRed
-                        else -> colors.onSurfaceVariant
-                    },
-                    modifier = Modifier.then(ref("0.33.18")),
-                )
+            }
+            Text(
+                (band?.label ?: "Asleep") + (score?.let { " · averaging $it a day" } ?: ""),
+                style = MaterialTheme.typography.titleSmall,
+                color = bandColor(band),
+            )
+            // Better or worse than the week before: only said when both weeks have enough days to compare.
+            if (trend != null) Text(
+                when {
+                    trend >= 3 -> "▲ $trend a day better than last week"
+                    trend <= -3 -> "▼ ${-trend} a day worse than last week"
+                    else -> "→ steady"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = when {
+                    trend >= 3 -> NeonGreen
+                    trend <= -3 -> DamageRed
+                    else -> colors.onSurfaceVariant
+                },
+                modifier = Modifier.then(ref("0.33.18")),
+            )
+            // What the words round him are from (the lines that stood here before 2026-12-07 are gone, their numbers retired: the same is in the lists further down).
+            feelingsFrom(feelings)?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.then(ref("0.33.36"))) }
+            when {
+                todayDay == null || !todayDay.hasRecord -> Text("Tick your vitamins and I'll wake up", style = MaterialTheme.typography.bodySmall)
+                !full -> Text("Today: ${todayDay.taken.size} of ${todayDay.due} taken" + if (todayDay.pending.isNotEmpty()) " · ${todayDay.pending.size} to go" else "", style = MaterialTheme.typography.bodySmall)
             }
         }
         // The points gathered: today (out of 100), the last 3 days (out of 300), the last 7 (out of 700) and a longer stretch (2026-12-01).
-        if (!oneRow) ScoreTiles(wholeRecord, longerPeriod(period), onPeriod, refBase = "0.33")
-        if (!oneRow) {
-            // What he says, then what today looks like and the one thing that would help most; and, when there is something to say, what the week gained and lost.
-            Text(
-                companionSays(band, charged, hurt, skipped.firstOrNull()?.first),
-                style = MaterialTheme.typography.bodySmall,
-                fontStyle = FontStyle.Italic,
-                color = bandColor(band),
-                modifier = Modifier.padding(top = 8.dp).then(ref("0.33.6")),
-            )
-            Text(
-                when {
-                    todayDay == null || !todayDay.hasRecord -> "Tick your vitamins and I'll wake up"
-                    else -> "Today: ${todayDay.taken.size} of ${todayDay.due} taken" + (if (todayDay.pending.isNotEmpty()) " · ${todayDay.pending.size} to go" else "") + " · +${soFar ?: 0} points so far"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            if (coach != null) Text(coach, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = VitalityBlue, modifier = Modifier.padding(top = 2.dp).then(ref("0.33.19")))
-            if (weekAdded > 0 || weekLost > 0) Text(
-                weekLine(weekAdded, weekLost),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(top = 3.dp).then(ref("0.33.20")),
-            )
-            // How he has been and where he can go: his mood on each of the last days, fading into the past, and the ladder of moods from worst to best with his own in full.
-            MoodBlock(trail, moodLadder(band), hints, today, asleep = band == null)
-        }
+        if (!oneRow) ScoreLines(wholeRecord, statusDay, selected, today, longerPeriod(period), onPeriod, refBase = "0.33")
+        // (The row of his moods on the last days, "How he's been", and the ladder of moods, "Where he can go" — 0.33.25 and 0.33.26 — were taken off on 2026-12-07; those numbers are retired.)
 
         // The summary: the day, the companion and the tiles above, then what to do next in short (2026-12-01: the last fortnight's squares, the rank and the blue days are gone).
         if (shownLevel == VitalityLevel.SUMMARY) NextPanel(skipped, needs.orEmpty(), projection, refBase = "0.33", needsLimit = SUMMARY_NEEDS, changesLimit = 2)
@@ -358,51 +340,7 @@ internal fun moreWord(level: VitalityLevel): String = when (level) {
     VitalityLevel.FULL -> "Less ▴"
 }
 
-/** What the last week gave and took, in one line: "This week: +45 earned on top · −38 from bad habits" (a part that is nothing is left out). */
-internal fun weekLine(added: Int, lost: Int): String = "This week: " + listOfNotNull(
-    if (added > 0) "+$added earned on top" else null,
-    if (lost > 0) "−$lost from bad habits" else null,
-).joinToString(" · ")
-
 private val sinceFmt = DateTimeFormatter.ofPattern("d MMM", java.util.Locale.UK)
-private val trailDayFmt = DateTimeFormatter.ofPattern("EEE", java.util.Locale.UK)
-
-/**
- * How he has been and where he can go (0.33.25 the trail, 0.33.26 the ladder): his mood on each of the last days, today at the right in full and each day before it a little fainter, and every mood from the worst to the best,
- * his own in a ring and in full, the others fading the further they are from it — worse to the left, better to the right — with the average points a day each one begins at; under it, what the average has to do to climb to the
- * next mood or what keeps him from slipping to the one below.
- */
-@Composable
-private fun ColumnScope.MoodBlock(trail: List<MoodDay>, ladder: List<MoodStep>, hints: MoodHints, today: LocalDate, asleep: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    Spacer(Modifier.height(10.dp))
-    Text("How he's been", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-    Row(modifier = Modifier.fillMaxWidth().then(ref("0.33.25")), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-        trail.forEachIndexed { i, mood ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f).alpha(trailAlpha(i, trail.size))) {
-                Text(mood.band?.emoji ?: "😴", fontSize = if (i == trail.lastIndex) 24.sp else 19.sp, lineHeight = 28.sp)
-                Text(if (mood.date == today) "today" else mood.date.format(trailDayFmt), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
-            }
-        }
-    }
-    Spacer(Modifier.height(6.dp))
-    Text("Where he can go", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-    Row(modifier = Modifier.fillMaxWidth().then(ref("0.33.26")), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-        ladder.forEach { step ->
-            val own = step.offset == 0 && !asleep
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.weight(1f).padding(horizontal = 2.dp).alpha(ladderAlpha(step.offset, asleep))
-                    .then(if (own) Modifier.border(1.dp, VitalityBlue.copy(alpha = 0.7f), RoundedCornerShape(10.dp)).padding(vertical = 2.dp) else Modifier),
-            ) {
-                Text(step.band.emoji, fontSize = if (own) 24.sp else 19.sp, lineHeight = 28.sp)
-                Text("${step.band.min}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
-            }
-        }
-    }
-    hints.better?.let { Text("▲ $it", style = MaterialTheme.typography.labelSmall, color = NeonGreen, modifier = Modifier.padding(top = 3.dp)) }
-    hints.worse?.let { Text("▼ $it", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) }
-}
 
 /**
  * Where the points go (0.33.27; gaining 0.33.27.1, losing 0.33.27.2, still to earn today 0.33.27.3, how the week adds up 0.33.27.4): over the last 7 days, what earned points (the doses taken, the skin care done, the recurring
@@ -453,6 +391,7 @@ internal fun moveLabel(move: PointMove): String = when (move.kind) {
     MoveKind.VITAMIN -> "💊 ${move.label}"
     MoveKind.SKIN -> "🧴 ${move.label}"
     MoveKind.CHORE -> "🔁 ${move.label}"
+    MoveKind.GOOD_HABIT, MoveKind.BAD_HABIT -> habitFace(move.label)
     else -> move.label
 }
 
@@ -607,20 +546,16 @@ private fun ColumnScope.BonusRow(bonus: List<BonusView>, onTick: (String) -> Uni
     Spacer(Modifier.height(10.dp))
     Row(modifier = Modifier.fillMaxWidth().then(ref("0.33.13")), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("⭐ Bonus", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = BoltGold, modifier = Modifier.padding(end = 4.dp))
+        // Just the emoji, glowing gold once done (2026-12-07: the app's one way of making an emoji a button, see emojiGlow — no box, no outline).
         bonus.forEachIndexed { i, b ->
-            val shape = RoundedCornerShape(10.dp)
-            run {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(shape)
-                        .background(if (b.done) BoltGold.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f))
-                        .border(if (b.done) 1.5.dp else 0.dp, if (b.done) BoltGold else Color.Transparent, shape)
-                        .clickable { onTick(b.id) }
-                        .then(ref("0.33.13.${i + 1}")),
-                    contentAlignment = Alignment.Center,
-                ) { Text(b.emoji, fontSize = 17.sp, lineHeight = 19.sp, maxLines = 1, softWrap = false, modifier = Modifier.alpha(if (b.done) 1f else 0.6f)) }
-            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .emojiGlow(b.done, BoltGold)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTick(b.id) }
+                    .then(ref("0.33.13.${i + 1}")),
+                contentAlignment = Alignment.Center,
+            ) { Text(b.emoji, fontSize = 18.sp, lineHeight = 20.sp, maxLines = 1, softWrap = false, modifier = Modifier.alpha(if (b.done) 1f else 0.6f)) }
         }
         Spacer(Modifier.weight(1f))
         Box(
@@ -646,15 +581,14 @@ internal const val SLUMP_MS = 700
 internal const val FLOAT_MS = 1500
 
 /**
- * The companion: the emoji for the mood in a glow whose colour and strength follow it, a ring round it that fills as today's doses are ticked, sparkles when it is doing
- * well, a throbbing red edge for bad habits (the more of them the harder; no cracks on his face, 2026-11-27) and, on a gym day, a gold lightning bolt that pulses ("power-up"). With [animate] it breathes and bobs (a tired one barely moves, a drained one
- * shivers); without it, it is drawn still — the tests draw it that way, and tests of the motion turn it on.
+ * The companion: the emoji for the mood in a glow whose colour and strength follow it, sparkles when it is doing well, a throbbing red light for bad habits (the more of them the stronger; no cracks on his face,
+ * 2026-11-27) and, on a gym day, a gold lightning bolt that pulses ("power-up"). No circle round him (2026-12-09: the ring that filled with today's doses, the red edge and the cheer's and droop's rings are gone).
+ * With [animate] it moves; without it, it is drawn still — the tests draw it that way, and tests of the motion turn it on. With the saved poses he
+ * holds the pose for what he feels ([act], see companionLook) and moves slowly in it (see motionAt), and the [feelings] of the day's habits are drawn round him in place of the sparkles and the red light.
  */
 @Composable
 internal fun CompanionEmoji(
     band: VitalityBand?,
-    progress: Float,
-    showRing: Boolean,
     damage: Int,
     charged: Boolean,
     animate: Boolean,
@@ -666,8 +600,13 @@ internal fun CompanionEmoji(
     deltaKey: Int = 0,
     // Where the score sits inside his mood (0 bottom .. 1 top), so his portrait follows it smoothly (see PoseAvatar).
     fine: Float = 0.5f,
+    // What the day's habits do to him (see feelingsOf), drawn behind and over him.
+    feelings: List<Feeling> = emptyList(),
+    // The pose for what he feels (companionLook), and the looks whose sheets to read ahead (see PoseAvatar).
+    act: String? = null,
+    acts: List<String> = emptyList(),
 ) {
-    // A one-shot flare when the score goes UP (cheer counts the times) and a droop when it goes DOWN (slump): the emoji pops and a ring of light and sparkles opens round it, or it sinks and dims for a moment.
+    // A one-shot flare when the score goes UP (cheer counts the times) and a droop when it goes DOWN (slump): the emoji pops in a light of green with sparkles flying out, or it sinks and dims for a moment.
     val flare = remember { Animatable(0f) }
     LaunchedEffect(cheer) {
         if (cheer > 0) {
@@ -701,6 +640,8 @@ internal fun CompanionEmoji(
         null
     }
     fun phase(): Float = clock?.value ?: 0f
+    // The same clock, in seconds, for the effects of the day's habits.
+    fun feelTime(): Float = phase() / (2 * PI).toFloat() * FEEL_LOOP_SECONDS
     val lively = when (band) {
         VitalityBand.RADIANT -> 1f
         VitalityBand.STRONG -> 0.8f
@@ -713,7 +654,7 @@ internal fun CompanionEmoji(
     val shiver = band == VitalityBand.DRAINED || band == VitalityBand.OUT_COLD
 
     Box(modifier = modifier.size(COMPANION_DP.dp), contentAlignment = Alignment.Center) {
-        // The glow, the ring and (on a gym day) the bolt's halo sit behind the emoji.
+        // The glow and (on a gym day) the bolt's halo sit behind the emoji: soft light only, no circle drawn round him.
         Canvas(Modifier.size(COMPANION_DP.dp)) {
             val centre = center
             val radius = size.minDimension / 2f
@@ -723,24 +664,15 @@ internal fun CompanionEmoji(
                 radius = radius,
                 center = centre,
             )
-            if (showRing) {
-                val stroke = 4.dp.toPx()
-                val ringSize = Size(size.width - stroke - 8.dp.toPx(), size.height - stroke - 8.dp.toPx())
-                val topLeft = Offset((size.width - ringSize.width) / 2f, (size.height - ringSize.height) / 2f)
-                drawArc(Color.White.copy(alpha = 0.10f), 0f, 360f, false, topLeft, ringSize, style = Stroke(stroke))
-                if (progress > 0f) drawArc(VitalityBlue, -90f, 360f * progress.coerceIn(0f, 1f), false, topLeft, ringSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
+            drawFeelingsBehind(feelings, feelTime())
             val f = flare.value
-            if (f > 0f) {
-                // The cheer: a ring of light that opens out past the glow, fading as it goes.
-                drawCircle(VitalityBlue.copy(alpha = 0.6f * f), radius = radius * (1.12f - 0.40f * f), center = centre, style = Stroke(3.dp.toPx()))
-                drawCircle(brush = Brush.radialGradient(listOf(NeonGreen.copy(alpha = 0.30f * f), Color.Transparent), center = centre, radius = radius), radius = radius, center = centre)
-            }
-            val d = droop.value
-            if (d > 0f) drawCircle(DamageRed.copy(alpha = 0.45f * d), radius = radius * (0.80f + 0.18f * d), center = centre, style = Stroke(2.dp.toPx()))
-            if (damage > 0) {
-                // A red edge that throbs, the harder the more bad habits.
-                drawCircle(DamageRed.copy(alpha = min(0.45f, 0.15f + 0.08f * damage) * (0.6f + 0.4f * pulse)), radius = radius - 2.dp.toPx(), center = centre, style = Stroke(2.dp.toPx()))
+            // The cheer: a light of green that comes up behind him and fades.
+            if (f > 0f) drawCircle(brush = Brush.radialGradient(listOf(NeonGreen.copy(alpha = 0.45f * f), Color.Transparent), center = centre, radius = radius), radius = radius, center = centre)
+            if (damage > 0 && feelings.isEmpty()) {
+                // A red light low behind him that throbs, the stronger the more bad habits (up to three).
+                val low = Offset(centre.x, size.height * 0.80f)
+                val red = DamageRed.copy(alpha = (0.15f + 0.09f * min(damage, 3)) * (0.6f + 0.4f * pulse))
+                drawCircle(brush = Brush.radialGradient(listOf(red, Color.Transparent), center = low, radius = radius * 0.8f), radius = radius * 0.8f, center = low)
             }
             if (charged) {
                 val boltCentre = Offset(size.width * 0.80f, size.height * 0.20f)
@@ -752,8 +684,8 @@ internal fun CompanionEmoji(
             }
         }
 
-        // The companion himself. With the saved poses (2026-12-01: a mini animated character, see PosePack.kt and PoseAvatar.kt) he plays the look his situation has; without them (they are not there, or in a test that
-        // doesn't ask for them) he is the drawn man of 2026-11-27 (see MimiAvatar.kt), blinking every few seconds while he is awake.
+        // The companion himself. With the saved poses (2026-12-01: a mini animated character, see PosePack.kt and PoseAvatar.kt) he holds the pose for what he feels (2026-12-14); the pops and droops are only a
+        // light behind him and a small move of the picture. Without the poses (they are not there, or in a test that doesn't ask for them) he is the drawn man of 2026-11-27 (see MimiAvatar.kt), blinking while awake.
         val poses = LocalPoseLibrary.current
         if (poses != null) PoseAvatar(
             library = poses,
@@ -762,18 +694,15 @@ internal fun CompanionEmoji(
             damage = damage,
             animate = animate,
             size = COMPANION_DP.dp,
-            cheer = { flare.value },
-            slump = { droop.value },
             fine = fine,
+            steady = true,
+            act = act,
+            acts = acts,
+            // His own slow movement is in the pose (see motionAt); from here only the pop of a gain and the droop of a loss.
             modifier = Modifier.graphicsLayer {
-                val p = phase()
-                val breath = 1f + 0.025f * lively * sin(p)
-                scaleX = breath
-                scaleY = breath
-                translationY = -2.dp.toPx() * lively * sin(p) + 6.dp.toPx() * droop.value
-                val pop = 1f + 0.10f * flare.value
-                scaleX *= pop
-                scaleY *= pop
+                translationY = 6.dp.toPx() * droop.value
+                scaleX = 1f + 0.10f * flare.value
+                scaleY = 1f + 0.10f * flare.value
                 alpha = 1f - 0.35f * droop.value
             },
         ) else MimiAvatar(
@@ -827,7 +756,8 @@ internal fun CompanionEmoji(
                     star(Offset(center.x + out * cos(angle), center.y + out * sin(angle)), 5.dp.toPx(), Color.White.copy(alpha = f))
                 }
             }
-            if (sparkles) {
+            drawFeelingsOver(feelings, feelTime())
+            if (sparkles && feelings.isEmpty()) {
                 val orbit = size.minDimension * 0.37f // inside the ring (which is at 0.44), so the sparkles never sit on it
                 repeat(3) { i ->
                     val angle = p + i * (2 * PI.toFloat() / 3f)

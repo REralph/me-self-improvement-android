@@ -159,7 +159,7 @@ class DayEmojisTest {
     }
 
     @Test fun theShadedStrengthIsTheDesktopsAndADayThatHasNotComeCannotBeTheDayItWasDone() {
-        assertEquals(0.336f, SHADED_EMOJI_ALPHA, 1e-6f)
+        assertEquals(0.75f, SHADED_EMOJI_ALPHA, 1e-6f)
         assertNull(completionDayProblem(today, today))
         assertNull(completionDayProblem(today.minusDays(5), today))
         assertEquals("That day hasn't come yet.", completionDayProblem(today.plusDays(1), today))

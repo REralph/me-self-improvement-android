@@ -23,6 +23,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -35,11 +47,16 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.a2.ui.theme.DayLightState
+import com.example.a2.ui.theme.LIGHT_ORB_REACH
 import com.example.a2.ui.theme.NEON_DIVIDER_LAYERS
 import com.example.a2.ui.theme.NEON_DIVIDER_STRENGTH
 import com.example.a2.ui.theme.NeonLineWhite
+import com.example.a2.ui.theme.drawMovingLight
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.Month
+import java.util.Locale
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -49,6 +66,7 @@ import kotlin.math.abs
 // time, down through the months — it no longer jumps a whole month at a swipe. You can stop anywhere, with the end of one month and the start of the next on show together, and scroll back and forth between
 // them. Where a month begins a line of white neon (the same soft white as the lines between the sections of the page) runs between its days and the days of the month before — a staircase along the cell edges,
 // since a week row usually holds the end of one month and the start of the next. The arrows, Today and the other buttons that name a month scroll the list to that month's first week.
+// Each line opens in the middle into a square of neon round its month's name (2026-12-13).
 // The helpers are plain functions of dates and mirror the desktop's MonthScroll.kt (a test compares the two); the list itself is plain Compose (no Android classes), so the desktop project can drive it in its tests.
 
 /** How many years before this one the grid goes back, and how many years after it goes on. */
@@ -127,6 +145,19 @@ internal fun firstOfMonthColumn(monday: LocalDate): Int? = (0..6).firstOrNull { 
 internal data class MonthJump(val month: YearMonth, val nonce: Int)
 
 /**
+ * Asks the grid to show [day]'s week (going to today does): it scrolls only when that week is not already in view, and then only as far as it takes to bring it in
+ * (to the top of the grid when it is above, to the bottom when it is below). [nonce] is new each time. The desktop's MonthScroll.kt has the same.
+ */
+internal data class DayReveal(val day: LocalDate, val nonce: Int)
+
+/** The row to put at the top of the grid to bring [row] into view when row [first] is at the top now, or null when [row] is in view already. */
+internal fun topRowToReveal(row: Int, first: Int): Int? = when {
+    row < first -> row
+    row > first + GRID_VISIBLE_ROWS - 1 -> row - (GRID_VISIBLE_ROWS - 1)
+    else -> null
+}
+
+/**
  * How much room, in dp, the cells next to the white month line give up on the side that faces it (2026-12-01: "keep a gap at the line between the months … make both boxes smaller"): the last days of a month and
  * the first days of the next are smaller by this much on the edge toward the line, so the line has air on both sides of it. (The user said "2 centimetres" each side, which can't be meant literally; this is about
  * 1.3 mm on the phone's small cells.) One number to change if it should be more or less. The desktop has its own number for its own cell size.
@@ -164,33 +195,89 @@ fun gridDataRange(month: YearMonth): Pair<LocalDate, LocalDate> = month.minusMon
 /** How far, in dp, the soft haze of the month line reaches beyond its bright rim: the line is clipped to the grid with just this much to spare. */
 private const val MONTH_LINE_REACH_DP = 5f
 
+/** Half the height of the neon box that holds the month's name in the middle of its line, its room either side of the name, and the softness of its corners, in dp (the desktop's box is a little taller). */
+internal const val MONTH_LABEL_HALF_DP = 8
+private const val MONTH_LABEL_PAD_DP = 8
+private const val MONTH_LABEL_CORNER_DP = 4
+
+/** Where the box with the month's name sits on a month line: its [centre] across the grid, and whether that is on the upper run of the staircase ([onTop]) or the lower. */
+internal data class MonthLabelSpot(val centre: Float, val onTop: Boolean)
+
+/**
+ * The middle of a grid [width] wide — unless the staircase's step, at [xEdge] (the 1st is in [column]), would be inside the box ([half] its half width, [margin] the room it keeps from the step): then just beside the
+ * step, on the side nearer the middle. The desktop's MonthScroll.kt has the same.
+ */
+internal fun monthLabelSpot(column: Int, width: Float, xEdge: Float, half: Float, margin: Float): MonthLabelSpot {
+    val middle = width / 2f
+    if (column == 0) return MonthLabelSpot(middle, onTop = true)
+    val centre = when {
+        abs(xEdge - middle) > half + margin -> middle
+        xEdge <= middle -> xEdge + half + margin
+        else -> xEdge - half - margin
+    }
+    return MonthLabelSpot(centre, onTop = centre > xEdge)
+}
+
 /**
  * Draws the soft white neon line for a month that begins in the week row at [top] (its y in the grid, [height] tall), between its cells and the cells of the month before: if the 1st is a Monday, straight
  * across the top of the row; otherwise along the top of the new month's cells to the right of the 1st, down the edge between the last day of the old month and the 1st, and along the bottom of the old month's
  * cells to its left. [edge] is the space left and right of the seven columns (the line runs between the cells, down the middle of the little gap their own padding leaves).
+ * With [name] (2026-12-13: "in the center of it, the month"), the line opens in the middle into a square of neon round the month's name in white: it splits, one half goes over the name and one under it, and they
+ * join again after it. [fill] is what the inside of the square is filled with, so the name reads over whatever is behind.
  * The strokes are the ones the neon lines between the sections are made of (wide and faint under narrow and bright), drawn into one layer shown at half strength so they don't add up where they overlap.
  */
-internal fun DrawScope.drawMonthLine(column: Int, top: Float, height: Float, edge: Float) {
+internal fun DrawScope.drawMonthLine(column: Int, top: Float, height: Float, edge: Float, name: TextLayoutResult? = null, fill: Color = Color.Transparent) {
     val left = edge
     val right = size.width - edge
     val xEdge = left + column * ((right - left) / 7f)
+    val boxHalf = MONTH_LABEL_HALF_DP.dp.toPx()
+    val corner = MONTH_LABEL_CORNER_DP.dp.toPx()
+    val halfWidth = if (name == null) 0f else name.size.width / 2f + MONTH_LABEL_PAD_DP.dp.toPx()
+    val spot = if (name == null) null else monthLabelSpot(column, size.width, xEdge, halfWidth, corner)
+    val labelY = if (spot != null && !spot.onTop) top + height else top
+    if (spot != null && fill.alpha > 0f) {
+        drawRoundRect(fill, Offset(spot.centre - halfWidth, labelY - boxHalf), Size(halfWidth * 2f, boxHalf * 2f), CornerRadius(corner))
+    }
     val path = Path().apply {
+        // One level run of the line from [from] to [to], opened into the box when the name is on this run.
+        fun run(from: Float, to: Float, y: Float, hasBox: Boolean) {
+            if (!hasBox || spot == null) {
+                moveTo(from, y)
+                lineTo(to, y)
+                return
+            }
+            val x0 = spot.centre - halfWidth
+            val x1 = spot.centre + halfWidth
+            val rightToLeft = from > to
+            moveTo(from, y)
+            lineTo(if (rightToLeft) x1 else x0, y)
+            listOf(-boxHalf, boxHalf).forEach { side ->
+                moveTo(x0, y)
+                lineTo(x0, y + side - if (side > 0) corner else -corner)
+                quadraticTo(x0, y + side, x0 + corner, y + side)
+                lineTo(x1 - corner, y + side)
+                quadraticTo(x1, y + side, x1, y + side - if (side > 0) corner else -corner)
+                lineTo(x1, y)
+            }
+            moveTo(if (rightToLeft) x0 else x1, y)
+            lineTo(to, y)
+        }
         if (column == 0) {
-            moveTo(left, top)
-            lineTo(right, top)
+            run(left, right, top, hasBox = true)
         } else {
-            moveTo(right, top)
-            lineTo(xEdge, top)
+            run(right, xEdge, top, hasBox = spot?.onTop == true)
+            moveTo(xEdge, top)
             lineTo(xEdge, top + height)
-            lineTo(left, top + height)
+            run(xEdge, left, top + height, hasBox = spot?.onTop == false)
         }
     }
-    val reach = MONTH_LINE_REACH_DP.dp.toPx()
-    drawIntoCanvas { it.saveLayer(Rect(-reach, -reach, size.width + reach, size.height + reach), Paint().apply { alpha = NEON_DIVIDER_STRENGTH }) }
+    val reach = MONTH_LINE_REACH_DP.dp.toPx() + boxHalf
+    drawIntoCanvas { it.saveLayer(Rect(-reach, top - reach, size.width + reach, top + height + reach), Paint().apply { alpha = NEON_DIVIDER_STRENGTH }) }
     for ((width, strength) in NEON_DIVIDER_LAYERS) {
         drawPath(path, NeonLineWhite.copy(alpha = strength), style = Stroke(width.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
     drawIntoCanvas { it.restore() }
+    if (name != null && spot != null) drawText(name, topLeft = Offset(spot.centre - name.size.width / 2f, labelY - name.size.height / 2f))
 }
 
 /**
@@ -202,6 +289,9 @@ internal fun DrawScope.drawMonthLine(column: Int, top: Float, height: Float, edg
  * [row] draws one week: it is given the week's Monday and the modifier to put on its root (full width, [rowHeight] tall) — and must put it on, so the list can size and order the rows. A week that holds the
  * selected day should be raised with `zIndex(1f)` there, so the selected day's light is never covered by the row under it. The rows are [sideInset] in from the left and right edges (the neon lines go in that
  * far too). Pass your own [state] only to look at where the list is (the tests do).
+ *
+ * [reveal] asks for a day's week (see [DayReveal]); [light] is the white light of the days (DayLight.kt): while it is on its way from one day to another its glow is drawn
+ * over the grid, between the middles of the two days' boxes.
  */
 @Composable
 internal fun ScrollingWeeks(
@@ -214,6 +304,8 @@ internal fun ScrollingWeeks(
     sideInset: Dp = 8.dp,
     onJumpDone: () -> Unit = {},
     state: LazyListState = rememberLazyListState(initialFirstVisibleItemIndex = monthStartRow(gridAnchor(today), month).coerceIn(0, gridWeeks(today) - 1)),
+    reveal: DayReveal? = null,
+    light: DayLightState? = null,
     row: @Composable (monday: LocalDate, modifier: Modifier) -> Unit,
 ) {
     // The rows stay where they are for as long as the grid is on screen — also past midnight on New Year's Eve, when "five years back" moves on by a year: the first row is fixed when the grid appears.
@@ -245,7 +337,23 @@ internal fun ScrollingWeeks(
     LaunchedEffect(state, anchor) {
         snapshotFlow { monthShownAt(anchor, state.firstVisibleItemIndex) }.collect { if (jumpingNonce == 0) reportMonth(it) }
     }
+    // A day asked for (going to today): its week is brought into view only when it is not in view already, and only as far as it takes. One already handled when the grid appeared is not run again.
+    var handledReveal by remember { mutableIntStateOf(reveal?.nonce ?: 0) }
+    LaunchedEffect(reveal?.nonce) {
+        val asked = reveal ?: return@LaunchedEffect
+        if (asked.nonce == handledReveal) return@LaunchedEffect
+        handledReveal = asked.nonce
+        val top = topRowToReveal(gridRowOf(anchor, asked.day).coerceIn(0, rowCount - 1), state.firstVisibleItemIndex) ?: return@LaunchedEffect
+        if (abs(top - state.firstVisibleItemIndex) <= JUMP_ANIMATED_ROWS) state.animateScrollToItem(top) else state.scrollToItem(top)
+    }
     val reach = MONTH_LINE_REACH_DP.dp
+    // The months' names, in white neon, for the boxes in the month lines.
+    val measurer = rememberTextMeasurer()
+    val monthNames = remember(measurer) {
+        val style = TextStyle(color = Color.White, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, shadow = Shadow(color = NeonLineWhite, blurRadius = 9f))
+        Month.entries.map { measurer.measure(it.getDisplayName(java.time.format.TextStyle.FULL, Locale.UK), style, softWrap = false, maxLines = 1) }
+    }
+    val labelFill = Color(0xFF101014).copy(alpha = 0.92f)
     // A fling carries the weeks about two months at most, then they rest (see CappedFlingBehavior).
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
     val fling = remember(rowPx) { CappedFlingBehavior(maxDistance = { rowPx * FLING_MAX_ROWS }) }
@@ -255,15 +363,39 @@ internal fun ScrollingWeeks(
         contentPadding = PaddingValues(horizontal = sideInset),
         modifier = modifier
             .fillMaxWidth()
+            // Room over the grid for the box of a month that begins in its top row, so it never covers the weekday names.
+            .padding(top = MONTH_LABEL_HALF_DP.dp)
             .height(rowHeight * GRID_VISIBLE_ROWS)
             .drawWithContent {
                 drawContent()
-                // The white neon line where a month begins, over the rows (so the cells never cover half of it). It stays inside the grid with only the reach of its haze to spare: a month that begins in a row half
-                // scrolled out of view must not draw its line up over the weekday names or down over what is under the grid.
+                // The white neon line where a month begins, over the rows (so the cells never cover half of it). It stays inside the grid with only the reach of its haze, and of the box with the month's name, to
+                // spare: a month that begins in a row half scrolled out of view must not draw its line up over the weekday names or down over what is under the grid.
                 val spare = reach.toPx()
-                clipRect(left = -spare, top = -spare, right = size.width + spare, bottom = size.height + spare) {
+                val overhang = MONTH_LABEL_HALF_DP.dp.toPx() + 1f
+                clipRect(left = -spare, top = -overhang, right = size.width + spare, bottom = size.height + overhang) {
                     state.layoutInfo.visibleItemsInfo.forEach { info ->
-                        firstOfMonthColumn(gridRowMonday(anchor, info.index))?.let { column -> drawMonthLine(column, info.offset.toFloat(), info.size.toFloat(), sideInset.toPx()) }
+                        val monday = gridRowMonday(anchor, info.index)
+                        firstOfMonthColumn(monday)?.let { column ->
+                            drawMonthLine(column, info.offset.toFloat(), info.size.toFloat(), sideInset.toPx(), monthNames[monday.plusDays(column.toLong()).monthValue - 1], labelFill)
+                        }
+                    }
+                }
+                // The light on its way from one day's box to another (DayLight.kt): between the middles of the two boxes, kept inside the grid.
+                val moving = light?.move
+                val first = state.layoutInfo.visibleItemsInfo.firstOrNull()
+                if (light != null && moving != null && first != null) {
+                    val inset = sideInset.toPx()
+                    val cellWidth = (size.width - 2 * inset) / 7f
+                    fun middle(date: LocalDate) = Offset(
+                        inset + (date.dayOfWeek.value - 1) * cellWidth + cellWidth / 2f,
+                        first.offset + (gridRowOf(anchor, date) - first.index) * first.size + first.size / 2f,
+                    )
+                    val from = middle(moving.from)
+                    val to = middle(moving.to)
+                    // A day far out of view has no box in sight to leave or come to: the light then just dims in the one and lights up in the other.
+                    val room = first.size * 1.5f
+                    if (from.y in -room..size.height + room && to.y in -room..size.height + room) {
+                        clipRect { drawMovingLight(from, to, light.progress, minOf(cellWidth, first.size.toFloat()) * LIGHT_ORB_REACH) }
                     }
                 }
             },

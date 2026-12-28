@@ -43,14 +43,8 @@ private val dateColWidth = 18.dp
 private const val TOTAL_ROWS = 32
 
 /**
- * "Month Overview" — the full-year table, reached directly from the main Calendar by tapping the
- * month/year header title (the former Year Overview stepping-stone page, 0.2, was removed — this
- * page always shows [CalendarViewModel.overviewYear], seeded from the currently displayed month's
- * year at the moment the header is tapped). Purely for viewing (no per-cell tap targets); tapping
- * anywhere on the page moves on to Life in Months (0.21) — Main Calendar → Month Overview → Life in
- * Months. Tapping anywhere on Life in Months exits straight to the Main Calendar; the system back
- * gesture steps back one page at a time (Life in Months → Month Overview → Main Calendar). See
- * CalendarScreen.
+ * "Month Overview" — the full-year table, the first page of the Life tab (LifeScreen.kt; until 2026-12-14 it opened from the Calendar's date). It shows [CalendarViewModel.overviewYear], which the Life tab sets to
+ * this year. Purely for viewing (no per-cell tap targets); tapping anywhere on it, or swiping, moves on to Life in Months (0.21).
  */
 @Composable
 fun AnnualTableScreen(viewModel: CalendarViewModel, onTap: () -> Unit) {

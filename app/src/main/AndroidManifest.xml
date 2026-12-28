@@ -4,7 +4,7 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Ask Mimi: lets the user talk to the app. The sound is heard by the phone's speech recogniser (Google's), not by code of this app; the permission is asked for the first
+    <!-- Ask ME: lets the user talk to the app. The sound is heard by the phone's speech recogniser (Google's), not by code of this app; the permission is asked for the first
          time the microphone button is pressed. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Desktop link: lets the app listen for the desktop app on the home Wi-Fi (in the background
@@ -28,7 +28,7 @@
     <uses-permission android:name="com.fourthbetter.permission.READ_SHIFTS" />
     <queries>
         <provider android:authorities="com.fourthbetter.shifts" />
-        <!-- Ask Mimi: so the app can find the phone's speech recogniser and text-to-speech engine. -->
+        <!-- Ask ME: so the app can find the phone's speech recogniser and text-to-speech engine. -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -57,12 +57,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- The "Ask Mimi" shortcut on a long-press of the app icon. -->
+            <!-- The "Ask ME" shortcut on a long-press of the app icon. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- A second icon, "Ask Mimi", that opens the app on the Ask Mimi page already listening. Because it has its own name, the phone's voice assistant can open it:
-             "Hey Google, open Ask Mimi". It is the same activity as the main icon (the code tells them apart by the alias's name). -->
+        <!-- A second icon, "Ask ME", that opens the app on the Ask ME page already listening. Because it has its own name, the phone's voice assistant can open it:
+             "Hey Google, open Ask ME". It is the same activity as the main icon (the code tells them apart by the alias's name). -->
         <activity-alias
             android:name=".AskMimiAlias"
             android:enabled="true"

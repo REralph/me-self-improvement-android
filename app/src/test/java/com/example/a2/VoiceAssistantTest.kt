@@ -27,7 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Mimi's answers and ticks, run against the real planners and the real care record (kept in memory) with a pretend clock and a pretend phone (work times, workouts,
+ * ME's answers and ticks, run against the real planners and the real care record (kept in memory) with a pretend clock and a pretend phone (work times, workouts,
  * the day's list). Wednesday 11 November 2026 is a zinc day in the vitamin D season; the rota in these tests is Mon–Thu at work, Fri–Sun off.
  */
 class VoiceAssistantTest {
@@ -399,48 +399,49 @@ class VoiceAssistantTest {
         assertEquals("Nothing is planned for tomorrow.", rig(source = FakeSource()).ask("any tasks tomorrow").headline)
     }
 
-    // ---- the care day: it begins at 03:00 (2026-11-28), so a late night is still the evening before ----
+    // ---- the care day: it begins at midnight (2026-12-21; from 2026-11-28 it was 03:00, so a late night was still the evening before) ----
 
-    @Test fun halfPastMidnightCompletingTheEveningVitaminsTicksTheEveningBefore() {
-        val r = rig(LocalDateTime.of(2026, 11, 12, 0, 30)) // 00:30 on Thursday 12th: still Wednesday's evening
+    @Test fun halfPastMidnightCompletingTheEveningVitaminsTicksTheNewDay() {
+        val r = rig(LocalDateTime.of(2026, 11, 12, 0, 30)) // 00:30 on Thursday 12th: the new day has begun
         r.ask("complete evening vitamins")
         val marks = r.care.state.value.vitamins.marks
-        assertTrue("ticked on Wednesday, the evening still going", marks[nov(11)].orEmpty().isNotEmpty())
-        assertTrue("and nothing on the new date, whose evening has not begun", marks[nov(12)].orEmpty().isEmpty())
+        assertTrue("ticked on Thursday, the new day", marks[nov(12)].orEmpty().isNotEmpty())
+        assertTrue("and nothing on Wednesday, whose evening is over", marks[nov(11)].orEmpty().isEmpty())
     }
 
-    @Test fun fromThreeInTheMorningTheNewDayHasBegunAndTheTicksGoThere() {
-        val r = rig(LocalDateTime.of(2026, 11, 12, 3, 0))
+    @Test fun atMidnightTheNewDayHasBegunAndTheTicksGoThere() {
+        val r = rig(LocalDateTime.of(2026, 11, 12, 0, 0))
         r.ask("complete evening vitamins")
         val marks = r.care.state.value.vitamins.marks
         assertTrue(marks[nov(12)].orEmpty().isNotEmpty())
         assertTrue(marks[nov(11)].orEmpty().isEmpty())
     }
 
-    @Test fun halfPastMidnightWhatIsLeftToTakeIsStillWednesdays() {
+    @Test fun halfPastMidnightWhatIsLeftToTakeIsThursdays() {
         val r = rig(LocalDateTime.of(2026, 11, 12, 0, 30))
         r.ask("complete evening vitamins")
         val reply = r.ask("what vitamins are left")
-        // Wednesday's evening is done, its morning and midday are not (they were never ticked): they are still listed as to take on that day — not Thursday's.
+        // Thursday's evening is done; what is still listed is Thursday's morning and midday — not Wednesday's.
         assertTrue(reply.lines.joinToString(), reply.lines.none { it.startsWith("Evening: ") && !it.contains("all taken") })
     }
 
-    @Test fun halfPastMidnightTonightsSkinCareIsTheEveningBefores() {
+    @Test fun halfPastMidnightTonightsSkinCareIsTheNewDays() {
         val r = rig(LocalDateTime.of(2026, 11, 12, 0, 30))
-        r.care.change { it.copy(skin = it.skin.setChosen(nov(11), EveningKind.CALM)) }
+        r.care.change { it.copy(skin = it.skin.setChosen(nov(12), EveningKind.CALM)) }
         val line = r.ask("skin care tonight").lines.first { it.startsWith("Tonight") }
         assertEquals("Tonight: Niacinamide — Niacinamide then Moisturiser.", line)
         r.ask("complete my evening skin care")
-        assertTrue("ticked on Wednesday", r.care.state.value.skin.log.doneOn(nov(11)))
-        assertFalse("not on the new date", r.care.state.value.skin.log.doneOn(nov(12)))
+        assertTrue("ticked on Thursday, the new day", r.care.state.value.skin.log.doneOn(nov(12)))
+        assertFalse("not on Wednesday", r.care.state.value.skin.log.doneOn(nov(11)))
     }
 
-    @Test fun workAndTasksStayOnTheCalendarDayWhateverTheTime() {
-        // The care day is only for the vitamins and the skin care. At 00:30 on Friday 13th the rota (Mon-Thu at work) says Friday is a day off, though the care day is still Thursday's: work goes by the calendar.
+    @Test fun workTasksAndTheVitaminsAllGoByTheSameDayFromMidnight() {
+        // At 00:30 on Friday 13th the rota (Mon-Thu at work) says Friday is a day off, and the vitamins go to Friday too: since 2026-12-21 the care day is the calendar day.
         val r = rig(LocalDateTime.of(2026, 11, 13, 0, 30))
         assertEquals("You're off today.", r.ask("am I working today").headline)
         r.ask("complete evening vitamins")
-        assertTrue("while the vitamins went to Thursday's evening", r.care.state.value.vitamins.marks[nov(12)].orEmpty().isNotEmpty())
+        assertTrue("the vitamins went to Friday's evening", r.care.state.value.vitamins.marks[nov(13)].orEmpty().isNotEmpty())
+        assertTrue("and none to Thursday's", r.care.state.value.vitamins.marks[nov(12)].orEmpty().isEmpty())
     }
 
     // ---- the rest ----

@@ -48,10 +48,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// The Ask Mimi page: a microphone to talk to Mimi, what it heard, what it answered (with Undo when it ticked something), a box to type the same thing, and a few
+// The Ask ME page: a microphone to talk to ME, what it heard, what it answered (with Undo when it ticked something), a box to type the same thing, and a few
 // things to try. Only Compose and Material3 here (no Android classes, no app theme), so the desktop project can compile this very file and draw it at phone size.
 
-/** What Mimi answered, as the page shows it. */
+/** What ME answered, as the page shows it. */
 data class AskReplyUi(val headline: String, val lines: List<String> = emptyList(), val undoable: Boolean = false)
 
 /** Everything the page shows. */
@@ -111,7 +111,7 @@ fun AskMimiContent(
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        if (ui.listening) "Listening…" else "Ask Mimi",
+                        if (ui.listening) "Listening…" else "Ask ME",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = if (ui.listening) ListeningGreen else MaterialTheme.colorScheme.onSurface,
@@ -194,7 +194,7 @@ fun AskMimiContent(
         }
 
         Text(
-            "Hands-free: say “Hey Google, open Ask Mimi” — Mimi opens already listening. Your voice is heard by Google's speech service; Mimi itself sends nothing anywhere.",
+            "Hands-free: say “Hey Google, open Ask ME” — ME opens already listening. Your voice is heard by Google's speech service; ME itself sends nothing anywhere.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -202,7 +202,7 @@ fun AskMimiContent(
     }
 }
 
-/** The small 🎙 button for the top-right of the Calendar page, beside the 👾: opens the Ask Mimi page. */
+/** The small 🎙 button for the top-right of the Calendar page, beside the 👾: opens the Ask ME page. */
 @Composable
 fun AskMimiButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colour = MaterialTheme.colorScheme.primary
@@ -215,7 +215,7 @@ fun AskMimiButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.Button
-                contentDescription = "Ask Mimi"
+                contentDescription = "Ask ME"
             },
         contentAlignment = Alignment.Center,
     ) { Text("🎙", fontSize = 18.sp) }
@@ -234,7 +234,7 @@ private fun MicButton(listening: Boolean, onClick: () -> Unit, modifier: Modifie
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.Button
-                contentDescription = if (listening) "Stop listening" else "Talk to Mimi"
+                contentDescription = if (listening) "Stop listening" else "Talk to ME"
             },
         contentAlignment = Alignment.Center,
     ) { Text("🎙", fontSize = 28.sp) }

@@ -6,6 +6,8 @@ import com.example.a2.care.DoseState
 import com.example.a2.care.EveningKind
 import com.example.a2.care.Product
 import com.example.a2.care.SeasonalUv
+import com.example.a2.care.UvLookup
+import com.example.a2.care.withoutProducts
 import com.example.a2.care.Slot
 import com.example.a2.care.Supplement
 import com.example.a2.care.VitaminEntry
@@ -33,11 +35,11 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// What Mimi does with a [VoiceCommand]: answers from the same records the Calendar shows — the skin-care plan, the supplements card, the work times from Fourth
+// What ME does with a [VoiceCommand]: answers from the same records the Calendar shows — the skin-care plan, the supplements card, the work times from Fourth
 // Better, the 👾 countdown, the tasks and events — and ticks things off through the SAME repository the cards use ([CareRepository]), so a "complete morning
 // vitamins" is exactly the ticks you would have made by hand (and syncs to the PC the same way). Everything it ticks can be taken back with "undo".
 
-/** What Mimi says back: a [headline], optional [lines] under it, and [spoken] — the whole answer as one piece of speech. [undoable] = something was ticked. */
+/** What ME says back: a [headline], optional [lines] under it, and [spoken] — the whole answer as one piece of speech. [undoable] = something was ticked. */
 data class VoiceReply(
     val headline: String,
     val lines: List<String> = emptyList(),
@@ -107,6 +109,8 @@ class VoiceAssistant(
     private val source: AssistantSource,
     private val now: () -> LocalDateTime = { LocalDateTime.now() },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    /** The sun the evening plan goes by (the forecast the Skin care shows). */
+    private val uv: () -> UvLookup = { SeasonalUv },
 ) {
     private class UndoStep(val run: () -> Unit)
 
@@ -137,7 +141,7 @@ class VoiceAssistant(
 
     private fun dateOf(day: DayRef): LocalDate = if (day == DayRef.TOMORROW) today().plusDays(1) else today()
 
-    /** The day the vitamins and the skin care go by (2026-11-28): the care day, which begins at 03:00 — so "tonight" at 00:30 is still the evening before, as on the Calendar's cards. */
+    /** The day the vitamins and the skin care go by (2026-11-28): the care day, which begins at midnight since 2026-12-21 (it was 03:00), as on the Calendar's cards. */
     private fun careToday(): LocalDate = careDayOf(now())
 
     private fun careDateOf(day: DayRef): LocalDate = if (day == DayRef.TOMORROW) careToday().plusDays(1) else careToday()
@@ -219,7 +223,7 @@ class VoiceAssistant(
         val schedule = source.workSchedule()
         // The planner takes the work times in its own type (it plans around the shifts and the sun), as the Skin care card gives them.
         val work = buildWorkSchedule(linkWorkShifts(schedule), linkWorkCoveredDays(schedule))
-        return planRoutine(careToday(), skin.startedOn, 2, skin.log, work, SeasonalUv, skin.confirmFrom).firstOrNull { it.date == date }
+        return planRoutine(careToday(), skin.startedOn, 2, skin.log, work, uv(), skin.confirmFrom).withoutProducts(skin.removed).firstOrNull { it.date == date }
     }
 
     private suspend fun skinRoutine(day: DayRef, part: SkinPart): VoiceReply {

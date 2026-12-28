@@ -13,6 +13,7 @@ import com.example.a2.data.countdownText
 import com.example.a2.data.countdownTotalText
 import com.example.a2.data.dayOffChipText
 import com.example.a2.data.minutesOfDay
+import com.example.a2.data.pickHasPassed
 import com.example.a2.ui.calendar.CellWork
 import com.example.a2.ui.calendar.cellFor
 import com.example.a2.ui.calendar.dayOffCountdownUi
@@ -139,10 +140,25 @@ class DayOffCountdownTest {
         eq(at(21, 7, 30), target.moment)
     }
 
-    @Test fun aPickedDateThatHasPassedStaysPickedAndSaysSo() {
+    @Test fun aPickedDateWhoseMomentHasGoneByIsLetGoAndTheCountdownGoesBackToTheNextDaysOff() {
+        // 2026-12-02: the countdown functions still read a passed pick as "passed" (below), but the Calendar screen lets such a pick go by itself — back to the next days off, as on the desktop.
+        val picked = CountdownSettings(time = LocalTime.of(8, 30), pickedDate = nov(14))
+        isFalse(pickHasPassed(picked, at(14, 8, 29, 59)), "one second before the moment: kept")
+        isTrue(pickHasPassed(picked, at(14, 8, 30)), "the moment itself has gone — the countdown reads it as reached")
+        isTrue(pickHasPassed(picked, at(20, 9)), "days later")
+        isFalse(pickHasPassed(CountdownSettings(), at(20, 9)), "nothing picked: nothing has passed")
+        listOf(at(14, 8, 29, 59), at(14, 8, 30), at(14, 8, 31)).forEach { now ->
+            eq(countdownBreakdown(now, countdownTarget(picked, rota, now).moment).reached, pickHasPassed(picked, now), "the same as 'reached' at $now")
+        }
+        // Let go, the countdown is the automatic one: hours and minutes to the next days off, not "That time has passed".
+        val letGo = CountdownSettings(time = LocalTime.of(8, 30))
+        eq(CountdownKind.NEXT_DAYS_OFF, countdownTarget(letGo, rota, at(15, 9)).kind)
+    }
+
+    @Test fun aPickedDateThatHasPassedIsStillReadAsPassedByTheFunctionsAndSaysSo() {
         val picked = CountdownSettings(pickedDate = nov(10))
         val target = countdownTarget(picked, rota, at(11, 14))
-        eq(CountdownKind.PICKED_DATE, target.kind, "not thrown away: it stays until the user changes it")
+        eq(CountdownKind.PICKED_DATE, target.kind, "the function still reports it (the screen lets it go: see pickHasPassed)")
         isTrue(countdownBreakdown(at(11, 14), target.moment).reached)
         val ui = dayOffCountdownUi(picked, rota, at(11, 14), Locale.ENGLISH)
         eq("That time has passed", ui.headline)
@@ -256,12 +272,60 @@ class DayOffCountdownTest {
 
     private fun left(hours: Long, minutes: Long) = CountdownBreakdown(days = hours / 24, hours = hours % 24, minutes = minutes, totalHours = hours, reached = false)
 
-    @Test fun theChipSaysWholeHoursAndMinutesAndOnlyMinutesUnderAnHour() {
+    @Test fun theChipSaysHoursAndMinutesUnderADayDaysBeyondItAndOnlyMinutesUnderAnHour() {
         eq("17h 05m", dayOffChipText(left(17, 5)))
-        eq("52h 12m", dayOffChipText(left(52, 12)), "past a day it is still hours, not days")
+        eq("2d 4h 12m", dayOffChipText(left(52, 12)), "past a day it is days, hours and minutes (it said 52h 12m before 2026-12-06)")
+        eq("1d 0h 00m", dayOffChipText(left(24, 0)), "the chip keeps its three places")
         eq("1h 00m", dayOffChipText(left(1, 0)))
         eq("42m", dayOffChipText(left(0, 42)))
         eq("1m", dayOffChipText(left(0, 1)))
+    }
+
+    // ---- months, then days (2026-12-06) ----
+
+    @Test fun aDateAMonthOrMoreAwayIsSaidInMonthsFirstThenDays() {
+        // Sun 6 Dec 2026 00:11 to Mon 1 Feb 2027 07:00 used to read "1374 hours 49 minutes": the first month ends on 6 January at 00:11, leaving 26 days 6 hours 49 minutes.
+        val now = ZonedDateTime.of(2026, 12, 6, 0, 11, 0, 0, london)
+        val left = countdownBreakdown(now, ZonedDateTime.of(2027, 2, 1, 7, 0, 0, 0, london))
+        eq(listOf(1L, 26L, 6L, 49L), listOf(left.months, left.days, left.hours, left.minutes))
+        eq(1374L, left.totalHours)
+        eq("1 month 26 days 6 hours 49 minutes", countdownText(left))
+        eq("1374 hours 49 minutes", countdownTotalText(left), "the hours-and-minutes line under the big one is as it was")
+        eq("1mo 26d 6h", dayOffChipText(left))
+        eq("1mo 26d 6h", dayOffChipText(left, picked = true))
+    }
+
+    @Test fun underAMonthTheWordsAreAsTheyWereAndTheChipHasDays() {
+        val now = ZonedDateTime.of(2026, 12, 6, 0, 11, 0, 0, london)
+        val left = countdownBreakdown(now, ZonedDateTime.of(2026, 12, 28, 7, 0, 0, 0, london))
+        eq("22 days 6 hours 49 minutes", countdownText(left))
+        eq("22d 6h 49m", dayOffChipText(left))
+        eq(0L, left.months)
+    }
+
+    @Test fun aMonthIsACalendarMonthAndTheHoursLineStaysTheRealHoursOnTheClock() {
+        val from = ZonedDateTime.of(2026, 12, 6, 12, 0, 0, 0, london)
+        eq("1 month", countdownText(countdownBreakdown(from, ZonedDateTime.of(2027, 1, 6, 12, 0, 0, 0, london))), "6 Dec to 6 Jan is a month (31 days)")
+        eq("30 days 23 hours 59 minutes", countdownText(countdownBreakdown(from, ZonedDateTime.of(2027, 1, 6, 11, 59, 0, 0, london))), "a minute short of it")
+        eq("744 hours", countdownTotalText(countdownBreakdown(from, ZonedDateTime.of(2027, 1, 6, 12, 0, 0, 0, london))), "an exact month still has its hours line")
+        // After the clocks go forward (28 March 2027) the whole months still go by the calendar and the rest is real time: 26 d 5 h 49 min where the wall clock says 6 h.
+        val spring = countdownBreakdown(ZonedDateTime.of(2026, 12, 6, 0, 11, 0, 0, london), ZonedDateTime.of(2027, 4, 1, 7, 0, 0, 0, london))
+        eq("3 months 26 days 5 hours 49 minutes", countdownText(spring))
+    }
+
+    @Test fun thePageSaysMonthsFirstForADatePickedFarAhead() {
+        val settings = CountdownSettings(time = LocalTime.of(7, 0), pickedDate = LocalDate.of(2027, 2, 1))
+        val ui = dayOffCountdownUi(settings, rota, ZonedDateTime.of(2026, 12, 6, 0, 11, 0, 0, london), Locale.ENGLISH)
+        eq("1 month 26 days 6 hours 49 minutes", ui.headline)
+        eq("1374 hours 49 minutes", ui.total)
+        eq("until Monday 1 February at 07:00", ui.until)
+    }
+
+    @Test fun nothingLeftIsStillNowWithMonthsInTheBreakdown() {
+        val reached = countdownBreakdown(at(11, 14), at(11, 13, 55))
+        eq(0L, reached.months)
+        eq("Now", countdownText(reached))
+        isNull(countdownTotalText(reached))
     }
 
     @Test fun theChipSaysNowWhenTheMomentComesAndPassedForAPickedDateThatHasGone() {
@@ -273,8 +337,8 @@ class DayOffCountdownTest {
 
     @Test fun theChipWordsMatchTheRealCountdown() {
         val target = countdownTarget(auto, rota, at(11, 14)) // Fri 13 at 12:00
-        eq("46h 00m", dayOffChipText(countdownBreakdown(at(11, 14), target.moment)))
-        eq("46h 00m", dayOffChipText(countdownBreakdown(at(11, 14, 0, 30), target.moment)), "half a minute later: 45 h 59 m 30 s left, rounded UP to 46 h 00 m")
-        eq("45h 59m", dayOffChipText(countdownBreakdown(at(11, 14, 1), target.moment)), "a whole minute later: 45 h 59 m")
+        eq("1d 22h 00m", dayOffChipText(countdownBreakdown(at(11, 14), target.moment)))
+        eq("1d 22h 00m", dayOffChipText(countdownBreakdown(at(11, 14, 0, 30), target.moment)), "half a minute later: 45 h 59 m 30 s left, rounded UP to 46 h 00 m = 1 d 22 h 00 m")
+        eq("1d 21h 59m", dayOffChipText(countdownBreakdown(at(11, 14, 1), target.moment)), "a whole minute later: 45 h 59 m = 1 d 21 h 59 m")
     }
 }

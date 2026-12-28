@@ -67,10 +67,10 @@ class HabitPointsTest {
     }
 
     @Test fun theDaysDescriptionNamesEachHabitWithItsPoints() {
-        assertTrue("Bad habits: 🍕 Takeaway (−$BAD_HABIT_DAMAGE each)" in describeDay(day(bad = listOf("🍕 Takeaway")), today))
+        assertTrue("Bad habits: 🍕 (−$BAD_HABIT_DAMAGE each)" in describeDay(day(bad = listOf("🍕 Takeaway")), today))
         val custom = describeDay(day(bad = listOf("🍕 Takeaway", "🌙 Late night"), good = listOf("📖 Reading"), pts = mapOf("🍕 Takeaway" to -20, "🌙 Late night" to -5, "📖 Reading" to 7)), today)
-        assertTrue("Bad habits: 🍕 Takeaway (−20), 🌙 Late night (−5)" in custom, custom.toString())
-        assertTrue("Good habits: 📖 Reading (+7)" in custom, custom.toString())
+        assertTrue("Bad habits: 🍕 (−20), 🌙 (−5)" in custom, custom.toString())
+        assertTrue("Good habits: 📖 (+7)" in custom, custom.toString())
     }
 
     // ---- what is kept ----

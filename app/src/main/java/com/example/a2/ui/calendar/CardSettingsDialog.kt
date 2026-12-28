@@ -38,7 +38,6 @@ import com.example.a2.care.nextPhoneAddedId
 import com.example.a2.care.MAX_SOFTGEL_DAYS
 import com.example.a2.care.ORGAN_LABEL_CAPSULES
 import com.example.a2.care.REMOVABLE_PRODUCTS
-import com.example.a2.care.RetiredProductsRepository
 import com.example.a2.ui.theme.DevId
 import com.example.a2.ui.theme.refId
 
@@ -48,15 +47,13 @@ enum class CardSettingsTab { SUPPLEMENTS, SKIN_CARE }
 /**
  * The settings window of the Supplements and Skin care (DevId 0.34, 2026-11-26) — the desktop's PC1.17, opened by the same ⚙ button on either. Two parts, chosen by chips: **Supplements** — your choices (zinc every day,
  * the magnesium tablets, the softgel days, the beef organ capsules; they were under the card's "More" until now); **Skin care** — the built-in products (take one off the plan, put it back) and the ones you added (listed only: the plan doesn't schedule them; they are in the care record the desktop shares).
- * The built-in-product choice is the phone's own, like the desktop's own copy. Adding a supplement of your own is on the desktop.
+ * The built-in-product choice is one list with the desktop's (it is in the care record, 2026-12-16). Adding a supplement of your own is on the desktop.
  */
 @Composable
 fun CardSettingsDialog(startTab: CardSettingsTab, onClose: () -> Unit) {
     val context = LocalContext.current
     val careRepository = remember { CareRepository.getInstance(context) }
-    val retiredRepository = remember { RetiredProductsRepository.getInstance(context) }
     val care by careRepository.state.collectAsState()
-    val retired by retiredRepository.retired.collectAsState()
     var tab by remember { mutableStateOf(startTab) }
     val colors = MaterialTheme.colorScheme
 
@@ -100,9 +97,9 @@ fun CardSettingsDialog(startTab: CardSettingsTab, onClose: () -> Unit) {
                         )
                     }
                     CardSettingsTab.SKIN_CARE -> SkinItemsPart(
-                        retired = retired,
-                        onRetire = retiredRepository::retire,
-                        onRestore = retiredRepository::restore,
+                        retired = care.skin.removed,
+                        onRetire = { product -> careRepository.change { it.copy(skin = it.skin.setRemoved(product, true)) } },
+                        onRestore = { product -> careRepository.change { it.copy(skin = it.skin.setRemoved(product, false)) } },
                         added = care.skin.products.map { it.name to it.note },
                         onAdd = { name, note -> careRepository.change { it.copy(skin = it.skin.addProduct(name, note)) } },
                         onRemoveAdded = { name -> careRepository.change { it.copy(skin = it.skin.removeProduct(name)) } },
@@ -208,7 +205,7 @@ private fun SkinItemsPart(
     var name by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     Text(
-        "Take a product off your list and the evening plan stops using it: without the Findley treatment the exfoliating nights use the toner, without one serum the other goes on its nights, and nothing already ticked is changed. You can put it back any time. This choice is kept on this phone only.",
+        "Take a product off your list and the evening plan stops using it: without the Findley treatment the exfoliating nights use the toner, without one serum the others take its nights, and nothing already ticked is changed. You can put it back any time. It is one list: the desktop's plan leaves it out too.",
         style = MaterialTheme.typography.bodySmall,
         color = colors.onSurfaceVariant,
     )

@@ -10,6 +10,7 @@ import com.example.a2.link.LinkCareCommand
 import com.example.a2.link.LinkCareRequest
 import com.example.a2.link.LinkChangeLog
 import com.example.a2.link.handleCareRequest
+import com.example.a2.link.pcHasAskedSince
 import com.example.a2.link.LinkChangeStorage
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -46,6 +47,26 @@ class CareRepositoryTest {
     private val untick = LinkCareCommand("skin.setEvening", day, kind = "CALM", flag = false)
 
     private fun repositoryAt(now: () -> Long): CareRepository = CareRepository(Memory(), LinkChangeLog(MemoryLog()), now)
+
+    // ---- the PC is told about the phone's own changes ----
+
+    @Test fun aChangeMadeOnThePhoneIsReportedSoThePcCanBeToldAtOnceButNotOneThePcAskedForNorOneThatChangesNothing() {
+        var told = 0
+        val repository = CareRepository(Memory(), LinkChangeLog(MemoryLog()), { 10_000L }) { told++ }
+        repository.change { it.copy(skin = it.skin.setUsed(nov6, EveningKind.TONER)) }
+        assertEquals("the toner was ticked on the phone", 1, told)
+        repository.change { it.copy(skin = it.skin.setUsed(nov6, EveningKind.TONER)) }
+        assertEquals("the same again changes nothing", 1, told)
+        repository.apply(listOf(untick), madeAtMillis = 20_000)
+        assertEquals("the PC's own change is not sent back to it", 1, told)
+    }
+
+    @Test fun thePcHasAChangeOnlyIfItAskedAfterTheChangeWasMade() {
+        assertFalse(pcHasAskedSince(null, 5_000))
+        assertFalse("it asked just before the tap", pcHasAskedSince(4_999, 5_000))
+        assertTrue(pcHasAskedSince(5_000, 5_000))
+        assertTrue(pcHasAskedSince(6_500, 5_000))
+    }
 
     @Test fun aWaitingDesktopChangeOlderThanThePhonesOwnChangeToTheSameThingIsIgnored() {
         var now = 10_000L

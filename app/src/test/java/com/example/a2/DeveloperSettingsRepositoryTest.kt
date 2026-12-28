@@ -14,7 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Developer Mode switches itself off two hours after it was switched on. */
+/** Developer Mode switches itself off ten seconds after it was switched on. */
 class DeveloperSettingsRepositoryTest {
     private class MemoryStorage(var on: Boolean = false, var at: Long = 0L) : DeveloperSettingsStorage {
         override fun enabled() = on
@@ -30,10 +30,11 @@ class DeveloperSettingsRepositoryTest {
     }
 
     private val hour = 60L * 60 * 1000
-    private val minute = 60L * 1000
+    private val second = 1000L
+    private val life = 10 * second
 
-    @Test fun theLifetimeIsTwoHours() {
-        assertEquals(2 * hour, DEVELOPER_MODE_LIFETIME_MS)
+    @Test fun theLifetimeIsTenSeconds() {
+        assertEquals(life, DEVELOPER_MODE_LIFETIME_MS)
     }
 
     @Test fun itStartsOffAndStaysOff() {
@@ -45,7 +46,7 @@ class DeveloperSettingsRepositoryTest {
         assertNull(repo.millisLeft())
     }
 
-    @Test fun itStaysOnUntilTheTwoHoursAreUpThenSwitchesOffAndForgetsTheStamp() {
+    @Test fun itStaysOnUntilTheTenSecondsAreUpThenSwitchesOffAndForgetsTheStamp() {
         val clock = Clock(5_000_000L)
         val storage = MemoryStorage()
         val repo = DeveloperSettingsRepository(storage, clock)
@@ -53,13 +54,13 @@ class DeveloperSettingsRepositoryTest {
         assertTrue(repo.developerModeEnabled.value)
         assertEquals(5_000_000L, storage.at)
 
-        clock.now += 2 * hour - 1
+        clock.now += life - 1
         assertFalse("one millisecond early", repo.expireIfDue())
         assertTrue(repo.developerModeEnabled.value)
         assertEquals(1L, repo.millisLeft())
 
         clock.now += 1
-        assertTrue("exactly two hours", repo.expireIfDue())
+        assertTrue("exactly ten seconds", repo.expireIfDue())
         assertFalse(repo.developerModeEnabled.value)
         assertFalse("and it is saved as off", storage.on)
         assertEquals(0L, storage.at)
@@ -70,44 +71,44 @@ class DeveloperSettingsRepositoryTest {
         val clock = Clock(1L * hour)
         val repo = DeveloperSettingsRepository(MemoryStorage(), clock)
         repo.setDeveloperModeEnabled(true)
-        assertEquals(2 * hour, repo.millisLeft())
-        clock.now += 30 * minute
-        assertEquals(90 * minute, repo.millisLeft())
+        assertEquals(life, repo.millisLeft())
+        clock.now += 3 * second
+        assertEquals(7 * second, repo.millisLeft())
     }
 
-    @Test fun anAppStartedAfterTheTwoHoursFindsItOff() {
+    @Test fun anAppStartedAfterTheTenSecondsFindsItOff() {
         val storage = MemoryStorage(on = true, at = 1_000L)
-        val repo = DeveloperSettingsRepository(storage, Clock(1_000L + 2 * hour))
+        val repo = DeveloperSettingsRepository(storage, Clock(1_000L + life))
         assertFalse(repo.developerModeEnabled.value)
         assertFalse(storage.on)
     }
 
-    @Test fun anAppStartedWithinTheTwoHoursFindsItStillOn() {
+    @Test fun anAppStartedWithinTheTenSecondsFindsItStillOn() {
         val storage = MemoryStorage(on = true, at = 1_000L)
-        val repo = DeveloperSettingsRepository(storage, Clock(1_000L + 2 * hour - 1))
+        val repo = DeveloperSettingsRepository(storage, Clock(1_000L + life - 1))
         assertTrue(repo.developerModeEnabled.value)
         assertTrue(storage.on)
     }
 
-    @Test fun aSwitchLeftOnBeforeTheRuleExistedGetsTwoHoursFromNow() {
+    @Test fun aSwitchLeftOnBeforeTheRuleExistedGetsTenSecondsFromNow() {
         val clock = Clock(9_000_000L)
         val storage = MemoryStorage(on = true, at = 0L)
         val repo = DeveloperSettingsRepository(storage, clock)
         assertTrue(repo.developerModeEnabled.value)
         assertEquals(9_000_000L, storage.at)
-        clock.now += 2 * hour
+        clock.now += life
         assertTrue(repo.expireIfDue())
     }
 
-    @Test fun switchingItOffAndOnAgainStartsTheTwoHoursAgain() {
+    @Test fun switchingItOffAndOnAgainStartsTheTenSecondsAgain() {
         val clock = Clock(1_000L)
         val repo = DeveloperSettingsRepository(MemoryStorage(), clock)
         repo.setDeveloperModeEnabled(true)
-        clock.now += 90 * minute
+        clock.now += 8 * second
         repo.setDeveloperModeEnabled(false)
-        clock.now += 10 * minute
+        clock.now += second
         repo.setDeveloperModeEnabled(true)
-        clock.now += 90 * minute // 3 hours since the first switch-on, 90 minutes since the second
+        clock.now += 8 * second // 17 seconds since the first switch-on, 8 since the second
         assertFalse(repo.expireIfDue())
         assertTrue(repo.developerModeEnabled.value)
     }
@@ -130,7 +131,7 @@ class DeveloperSettingsRepositoryTest {
             repo.watch(scope, pollMs = 5L)
             Thread.sleep(60)
             assertTrue("still on with time left", repo.developerModeEnabled.value)
-            clock.now += 2 * hour
+            clock.now += life
             var waited = 0
             while (repo.developerModeEnabled.value && waited < 100) {
                 Thread.sleep(20)
@@ -154,7 +155,7 @@ class DeveloperSettingsRepositoryTest {
             Thread.sleep(40)
             repo.setDeveloperModeEnabled(true)
             Thread.sleep(40)
-            clock.now += 3 * hour
+            clock.now += 3 * life
             var waited = 0
             while (repo.developerModeEnabled.value && waited < 100) {
                 Thread.sleep(20)

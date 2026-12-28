@@ -60,7 +60,7 @@ internal fun VitalityPointsDialog(onClose: () -> Unit) {
 
                 Heading("The score")
                 Text(
-                    "Under the picture are the points you have gathered out of what each stretch of days could have given: every day is worth up to 100, so Today is out of 100, 3 days out of 300 and 7 days out of 700. The fourth tile goes through a Month (out of 3,000), 3 months (out of 9,000) and All — every day since the record began, so it keeps climbing — each time you press it (kept for next time).",
+                    "Under the picture are the points as lines, out of what each stretch of days could have given: a full day is 100 (🏋️ 🧘 🤸 go on top of it), so Today is out of 100, 3 days out of 300 and 7 days out of 700. Green is what you earned, red goes back by what bad habits took off, and the total is at the right. The fourth line goes through a Month (out of 3,000), 3 months (out of 9,000) and All — every day since the record began, so it keeps climbing — each time you press it (kept for next time).",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
@@ -75,7 +75,7 @@ internal fun VitalityPointsDialog(onClose: () -> Unit) {
                 )
                 Heading("On the Calendar")
                 Text(
-                    "Every day shows +N — the points it banked, out of 100 — and, in red, −M: how far it fell short of 100 (a vitamin missed, the skin care not done, a bad habit). Today shows what is banked so far. Press a day and the Vitality card shows it at the top: its points, what earned them (green) and what lost them (red), and the score added up to that day.",
+                    "Every day shows its total: the points it banked — 100 is a full day, and 🏋️ 🧘 🤸 can take it over (today: so far). Press a day and the Vitality card shows its total at the top, what earned points (green) and what lost them (red), and the score added up to that day.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Heading("Where the points go")
@@ -85,13 +85,8 @@ internal fun VitalityPointsDialog(onClose: () -> Unit) {
                 )
                 Heading("His moods")
                 Text(
-                    "His face follows the average points a day over the last $VITALITY_RECENT_DAYS days: " + VitalityBand.entries.reversed().joinToString("  ") { "${it.emoji} ${it.min}+" } + ".",
+                    "His mood follows the average points a day over the last $VITALITY_RECENT_DAYS days: " + VitalityBand.entries.reversed().joinToString("  ") { "${it.emoji} ${it.min}+" } + ". He stays in one pose and goes greyer when it is low. What was recorded on the selected day shows around him, and a few words say how that feels.",
                     style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "The row of faces shows how he was on each of the last days (the older, the fainter). The ladder shows every mood, his own in a ring and the others fading the further they are — worse to the left, better to the right — with what it takes to climb to the next one.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
                 )
 
                 Heading("1 · Every day is worth 100")
@@ -101,8 +96,10 @@ internal fun VitalityPointsDialog(onClose: () -> Unit) {
                 Text("Anything not on a day hands its share to the rest, so a day of only vitamins is still worth 100.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 
                 Heading("2 · On top, and off")
-                Text("⚡ A gym day +$GYM_POWER_UP    🌟 A good habit +$GOOD_HABIT_POINTS    ⭐ A bonus thing +$BONUS_POINTS", style = MaterialTheme.typography.bodySmall)
+                Text("On top of the 100, as not every day has them: ⚡ a gym day +$GYM_POWER_UP, 🧘 🤸 +$GOOD_HABIT_POINTS each.", style = MaterialTheme.typography.bodySmall)
+                Text("Within the 100: 🌟 another good habit +$GOOD_HABIT_POINTS    ⭐ a bonus thing +$BONUS_POINTS", style = MaterialTheme.typography.bodySmall)
                 Text("💥 A bad habit −$BAD_HABIT_DAMAGE", style = MaterialTheme.typography.bodySmall)
+                Text("⏳ Under a minus one on the Record you can set a break: do it before the break is over and it costs its points; wait it out and it costs 0. 🍷 always costs.", style = MaterialTheme.typography.bodySmall)
                 Text("The ⚙ sets how much each of your habits is worth, and which ones are bad.", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 
                 Heading("3 · Repeat it and it grows")
@@ -110,7 +107,7 @@ internal fun VitalityPointsDialog(onClose: () -> Unit) {
                 GrowRow("🏋️", "Gym day", steps(GYM_POWER_UP))
                 GrowRow("📱", "A bad habit", steps(-BAD_HABIT_DAMAGE))
                 GrowRow("🔁", "A repeating thing, on time, run after run", steps(CHORE_POINTS))
-                GrowRow("🔥", "Streak, each day in a row", (1..STREAK_CAP_DAYS).joinToString(" → ") { "+${it * STREAK_STEP_POINTS}" } + " …")
+                GrowRow("🔥", "Each day in a row", (1..STREAK_CAP_DAYS).joinToString(" → ") { "+${it * STREAK_STEP_POINTS}" } + " …")
 
                 Heading("4 · Forgiveness")
                 Text(
