@@ -12,13 +12,35 @@ scheduler, a to-do list, a gym log and a dream recorder on one calendar, and tur
 This is the **Android** app. It works on its own, or together with [ME for Windows](https://github.com/REralph/me-self-improvement-desktop)
 over home Wi-Fi. There is also an [iPhone version](https://github.com/REralph/me-self-improvement-ios).
 
-| Calendar and to-do list | Habits and skin care | Vitamin scheduler | Vitality score |
-|---|---|---|---|
-| <img src="docs/screenshots/calendar.png" width="180" alt="The month with each day's habits, points and work shifts, and the to-do list"> | <img src="docs/screenshots/skin-care.png" width="180" alt="Today's habits with their points, and the skin-care plan for the coming evenings"> | <img src="docs/screenshots/vitamins.png" width="180" alt="What to take in the morning, at midday and in the evening, ticked off with a tap"> | <img src="docs/screenshots/vitality.png" width="180" alt="How long since each habit, and today's points so far"> |
+<table>
+  <tr>
+    <th width="25%">Calendar and to-do list</th>
+    <th width="25%">Habits and skin care</th>
+    <th width="25%">Vitamin scheduler</th>
+    <th width="25%">Vitality score</th>
+  </tr>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/calendar.png" width="180" alt="The month with each day's habits, points and work shifts, and the to-do list"></td>
+    <td width="25%"><img src="docs/screenshots/skin-care.png" width="180" alt="Today's habits with their points, and the skin-care plan for the coming evenings"></td>
+    <td width="25%"><img src="docs/screenshots/vitamins.png" width="180" alt="What to take in the morning, at midday and in the evening, ticked off with a tap"></td>
+    <td width="25%"><img src="docs/screenshots/vitality.png" width="180" alt="How long since each habit, and today's points so far"></td>
+  </tr>
+</table>
 
-| Gym log | Dream recorder | The year | Life in months |
-|---|---|---|---|
-| <img src="docs/screenshots/gym.png" width="180" alt="A workout with its sets, weights and rest timer"> | <img src="docs/screenshots/dreams.png" width="180" alt="A list of recorded dreams"> | <img src="docs/screenshots/year.png" width="180" alt="Every day of the year in its habits' colours"> | <img src="docs/screenshots/life.png" width="180" alt="A life as a grid of months"> |
+<table>
+  <tr>
+    <th width="25%">Gym log</th>
+    <th width="25%">Dream recorder</th>
+    <th width="25%">The year</th>
+    <th width="25%">Life in months</th>
+  </tr>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/gym.png" width="180" alt="A workout with its sets, weights and rest timer"></td>
+    <td width="25%"><img src="docs/screenshots/dreams.png" width="180" alt="A list of recorded dreams"></td>
+    <td width="25%"><img src="docs/screenshots/year.png" width="180" alt="Every day of the year in its habits' colours"></td>
+    <td width="25%"><img src="docs/screenshots/life.png" width="180" alt="A life as a grid of months"></td>
+  </tr>
+</table>
 
 *The pictures are taken by an automatic test on an emulator, with invented sample data.*
 

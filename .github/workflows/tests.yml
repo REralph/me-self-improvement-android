@@ -3,6 +3,7 @@ name: Tests
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/**'] # words and pictures need no build
   workflow_dispatch:
 
 jobs:
