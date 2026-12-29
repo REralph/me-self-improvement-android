@@ -32,6 +32,7 @@ class ScreenshotsTest {
         if (Build.VERSION.SDK_INT >= 33) phone.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
         phone.serviceInfo = phone.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS } // so every piece of text can be found
         tidyStatusBar()
+        shell("settings put global hide_error_dialogs 1") // a slow emulator's "isn't responding" box would cover the app
         runBlocking {
             delay(3_000) // the app's own first-start work
             Sample.fill(app)
@@ -41,11 +42,11 @@ class ScreenshotsTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             SystemClock.sleep(6_000)
             shoot("calendar")
-            shell("input swipe 950 1700 130 1700 400") // the Vitality page is beside the sections under the month
+            turnTo("Vitality", "950 1700 130 1700") // it is beside the sections under the month
             shoot("vitality-1")
             swipeUp()
             shoot("vitality-2")
-            shell("input swipe 130 1700 950 1700 400")
+            turnTo("To do", "130 1700 950 1700")
             for (section in listOf("To do", "Record", "Skin care", "Supplements")) tap(section) // the first folds away, the others open
             shoot("schedulers-1")
             swipeUp()
@@ -76,13 +77,23 @@ class ScreenshotsTest {
 
     /** Presses the button called [name]. */
     private fun tap(name: String) {
-        val found = generateSequence(0) { it + 1 }.take(20).firstNotNullOfOrNull {
+        val found = generateSequence(0) { it + 1 }.take(60).firstNotNullOfOrNull {
             find(phone.rootInActiveWindow) { node -> node.contentDescription?.toString() == name || node.text?.toString() == name } ?: run { SystemClock.sleep(500); null }
         }
         assertNotNull("no button called $name", found)
         val at = Rect().also { found!!.getBoundsInScreen(it) }
         shell("input tap ${at.centerX()} ${at.centerY()}")
         SystemClock.sleep(1_500)
+    }
+
+    /** Swipes sideways until [name] is on the screen: a busy emulator now and then misses a finger. */
+    private fun turnTo(name: String, swipe: String) {
+        repeat(8) {
+            shell("input swipe $swipe 400")
+            SystemClock.sleep(1_500)
+            if (find(phone.rootInActiveWindow) { it.isVisibleToUser && name in it.text?.toString().orEmpty() } != null) return
+        }
+        throw AssertionError("no page with $name")
     }
 
     private fun find(node: AccessibilityNodeInfo?, wanted: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {

@@ -10,15 +10,15 @@
 scheduler, a to-do list, a gym log and a dream recorder on one calendar, and turns each day into a score.
 
 This is the **Android** app. It works on its own, or together with [ME for Windows](https://github.com/REralph/me-self-improvement-desktop)
-over home Wi-Fi. An iPhone version is on its way.
+over home Wi-Fi. There is also an [iPhone version](https://github.com/REralph/me-self-improvement-ios).
 
-| Calendar and to-do list | Vitality score | Gym log |
-|---|---|---|
-| <img src="docs/screenshots/calendar.png" width="240" alt="The month with each day's habits, points and work shifts, the to-do list, tonight's skin care and today's vitamins"> | <img src="docs/screenshots/vitality.png" width="240" alt="How long since each habit, and today's points so far"> | <img src="docs/screenshots/gym.png" width="240" alt="A training calendar and the latest workouts"> |
+| Calendar and to-do list | Habits and skin care | Vitamin scheduler | Vitality score |
+|---|---|---|---|
+| <img src="docs/screenshots/calendar.png" width="180" alt="The month with each day's habits, points and work shifts, and the to-do list"> | <img src="docs/screenshots/skin-care.png" width="180" alt="Today's habits with their points, and the skin-care plan for the coming evenings"> | <img src="docs/screenshots/vitamins.png" width="180" alt="What to take in the morning, at midday and in the evening, ticked off with a tap"> | <img src="docs/screenshots/vitality.png" width="180" alt="How long since each habit, and today's points so far"> |
 
-| Dream recorder | The year | Life in months |
-|---|---|---|
-| <img src="docs/screenshots/dreams.png" width="240" alt="A list of recorded dreams"> | <img src="docs/screenshots/year.png" width="240" alt="Every day of the year in its habits' colours"> | <img src="docs/screenshots/life.png" width="240" alt="A life as a grid of months"> |
+| Gym log | Dream recorder | The year | Life in months |
+|---|---|---|---|
+| <img src="docs/screenshots/gym.png" width="180" alt="A workout with its sets, weights and rest timer"> | <img src="docs/screenshots/dreams.png" width="180" alt="A list of recorded dreams"> | <img src="docs/screenshots/year.png" width="180" alt="Every day of the year in its habits' colours"> | <img src="docs/screenshots/life.png" width="180" alt="A life as a grid of months"> |
 
 *The pictures are taken by an automatic test on an emulator, with invented sample data.*
 
@@ -58,7 +58,7 @@ you write stays on the phone.
 - **Room** database with tested migrations, **WorkManager** for reminders and work in the background, and a
   **Jetpack Compose** interface with a neon "glass" look of its own.
 - **The planners are plain, tested rules.** Skin care, supplements, streaks and points are ordinary Kotlin with no screen
-  or network code in them, and the Windows app uses the same files.
+  or network code in them, and the Windows and iPhone apps use the same files.
 - **886 automated tests**, run on every push by GitHub Actions, which also starts the app on an emulator and takes
   the pictures above.
 
