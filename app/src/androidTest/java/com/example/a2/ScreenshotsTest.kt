@@ -41,28 +41,27 @@ class ScreenshotsTest {
         shell("settings put system font_scale 0.9")
         ActivityScenario.launch(MainActivity::class.java).use {
             SystemClock.sleep(6_000)
-            shoot("calendar")
-            turnTo("Vitality", "950 1700 130 1700") // it is beside the sections under the month
-            shoot("vitality-1")
-            swipeUp()
-            shoot("vitality-2")
-            turnTo("To do", "130 1700 950 1700")
-            for (section in listOf("To do", "Record", "Skin care", "Supplements")) tap(section) // the first folds away, the others open
-            shoot("schedulers-1")
-            swipeUp()
-            shoot("schedulers-2")
-            tap("Gym")
-            shoot("gym-1")
-            tap("Pull") // the latest one opens
-            shoot("gym-2")
-            tap("Life")
-            shoot("life-1")
-            shell("input tap 540 1200") // a tap turns the year over to the whole life
-            shoot("life-2")
-            tap("Dreams")
-            shoot("dreams-1")
-            tap("Add Dream")
-            shoot("dreams-2")
+            for (section in listOf("To do")) runCatching { turnTo(section, "130 1700 950 1700") }
+            shoot("list")
+            for (kind in listOf("Event", "Task")) {
+                tap("Add a task or event")
+                tap(kind)
+                shoot("$kind-1-page")
+                note("$kind page")
+                tap("$kind name")
+                SystemClock.sleep(3_000)
+                shoot("$kind-2-keyboard")
+                note("$kind page with the keyboard")
+                shell("input keyevent BACK") // the keyboard goes
+                SystemClock.sleep(1_500)
+                repeat(6) { shell("input swipe 540 1500 540 700 300"); SystemClock.sleep(700) }
+                shoot("$kind-3-end")
+                note("$kind page at its end")
+                shell("input tap 540 60") // beside the page: it closes
+                SystemClock.sleep(1_500)
+                if (find(phone.rootInActiveWindow) { it.text?.toString() == "$kind name" } != null) shell("input keyevent BACK")
+                SystemClock.sleep(2_000)
+            }
         }
     }
 
@@ -73,6 +72,14 @@ class ScreenshotsTest {
         assertNotNull("no picture of $name", picture)
         folder.mkdirs()
         File(folder, "$name.png").outputStream().use { assertTrue(picture.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    private fun note(what: String) {
+        for (name in listOf("Cancel", "Save")) {
+            val found = find(phone.rootInActiveWindow) { it.text?.toString() == name || it.contentDescription?.toString() == name }
+            val at = Rect().also { found?.getBoundsInScreen(it) }
+            Log.i("Pictures", "$what: $name ${if (found == null) "is not there" else "at $at, height ${at.height()}, seen ${found.isVisibleToUser}"}")
+        }
     }
 
     /** Presses the button called [name]. */
