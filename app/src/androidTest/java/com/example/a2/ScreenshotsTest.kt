@@ -1,6 +1,11 @@
 package com.example.a2
 
 import android.Manifest
+import androidx.activity.compose.setContent
+import com.example.a2.ui.calendar.EventDialog
+import com.example.a2.ui.calendar.TaskDialog
+import com.example.a2.ui.theme.A2Theme
+import java.time.LocalDate
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -27,43 +32,43 @@ class ScreenshotsTest {
     private val phone = instrumentation.uiAutomation
     private val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: instrumentation.targetContext.getExternalFilesDir(null)!!.path)
 
-    @Test fun everyPage() {
+    @Test fun eventAndTaskPages() {
         val app = instrumentation.targetContext.applicationContext
         if (Build.VERSION.SDK_INT >= 33) phone.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
-        phone.serviceInfo = phone.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS } // so every piece of text can be found
-        tidyStatusBar()
-        shell("settings put global hide_error_dialogs 1") // a slow emulator's "isn't responding" box would cover the app
-        runBlocking {
-            delay(3_000) // the app's own first-start work
-            Sample.fill(app)
-            SampleGym.fill(app)
-        }
-        shell("settings put system font_scale 0.9")
-        ActivityScenario.launch(MainActivity::class.java).use {
-            SystemClock.sleep(6_000)
-            for (section in listOf("To do")) runCatching { turnTo(section, "130 1700 950 1700") }
-            shoot("list")
-            for (kind in listOf("Event", "Task")) {
-                tap("✎＋")
-                tap("Add a task or event")
-                tap(kind)
+        phone.serviceInfo = phone.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS }
+        shell("settings put global hide_error_dialogs 1")
+        for (kind in listOf("Event", "Task")) {
+            ActivityScenario.launch(MainActivity::class.java).use { screen ->
+                // only this page, without the calendar moving behind it
+                screen.onActivity { activity ->
+                    activity.setContent {
+                        A2Theme {
+                            if (kind == "Event") EventDialog(null, LocalDate.now(), onDismiss = {}, onSave = {}, onDelete = null)
+                            else TaskDialog(null, onDismiss = {}, onSave = {}, onDelete = null)
+                        }
+                    }
+                }
+                SystemClock.sleep(4_000)
                 shoot("$kind-1-page")
                 note("$kind page")
-                tap("$kind name")
-                SystemClock.sleep(3_000)
+                shell("input tap 540 ${nameField(kind)}")
+                SystemClock.sleep(4_000)
                 shoot("$kind-2-keyboard")
                 note("$kind page with the keyboard")
-                shell("input keyevent BACK") // the keyboard goes
+                shell("input keyevent BACK")
                 SystemClock.sleep(1_500)
-                repeat(6) { shell("input swipe 540 1500 540 700 300"); SystemClock.sleep(700) }
+                repeat(6) { shell("input swipe 540 1500 540 700 300"); SystemClock.sleep(500) }
                 shoot("$kind-3-end")
                 note("$kind page at its end")
-                shell("input tap 540 60") // beside the page: it closes
-                SystemClock.sleep(1_500)
-                if (find(phone.rootInActiveWindow) { it.text?.toString() == "$kind name" } != null) shell("input keyevent BACK")
-                SystemClock.sleep(2_000)
             }
         }
+    }
+
+    private fun nameField(kind: String): Int {
+        val found = find(phone.rootInActiveWindow) { it.text?.toString() == "$kind name" }
+        val at = Rect().also { found?.getBoundsInScreen(it) }
+        Log.i("Pictures", "$kind name at $at")
+        return if (found == null) 330 else at.centerY()
     }
 
     private fun shoot(name: String) {

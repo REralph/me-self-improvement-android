@@ -2,14 +2,14 @@ name: Tests
 
 on:
   push:
-    branches: [try-pages]
+    branches: [try-two]
   workflow_dispatch:
 
 jobs:
   screenshots:
     name: Photograph every page on an emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
