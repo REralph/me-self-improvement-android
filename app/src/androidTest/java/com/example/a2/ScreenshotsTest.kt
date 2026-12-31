@@ -44,6 +44,7 @@ class ScreenshotsTest {
             for (section in listOf("To do")) runCatching { turnTo(section, "130 1700 950 1700") }
             shoot("list")
             for (kind in listOf("Event", "Task")) {
+                tap("✎＋")
                 tap("Add a task or event")
                 tap(kind)
                 shoot("$kind-1-page")
